@@ -1,0 +1,34 @@
+#!/bin/sh
+# Desktop checks, in parallel: core tests, tempo accuracy, streaming, scripted UI
+# screenshots and random input. Usage: tools/host/run.sh <output folder>
+set -e
+cd "$(dirname "$0")/../.."
+SRC=$PWD; mkdir -p "$1"; OUT=$(cd "$1" && pwd)
+FLAGS="-std=c++20 -Wall -Wextra -O2 -g -fsanitize=address,undefined"
+build() { out=$1; shift; clang++ $FLAGS "$@" -o "$OUT/$out"; }
+build test_core tools/host/test_core.cpp source/core/*.cpp & A=$!
+build shots_bin -DCHIPWAVE_ROOT='"sd"' -DFIXTURES="\"$SRC/tools/host/fixtures\"" tools/host/shots.cpp source/core/*.cpp source/ui/*.cpp source/platform/storage.cpp -lz & B=$!
+build test_audio -Itools/host/fake3ds tools/host/test_audio.cpp source/platform/audio.cpp source/core/*.cpp & C=$!
+wait $A; wait $B; wait $C
+rm -rf "$OUT"/run-ui "$OUT"/run-ui2 "$OUT"/run-ui3 "$OUT"/run-[1-4] "$OUT"/*.log "$OUT"/shots/*.png # simulated SD cards from a previous run
+mkdir -p "$OUT/run-ui" "$OUT/run-ui2" "$OUT/run-ui3" "$OUT/shots"
+PIDS=""
+"$OUT/test_core" "$OUT" > "$OUT/1-core.log" 2>&1 & PIDS="$PIDS $!"
+"$OUT/test_core" "$OUT" --sharing > "$OUT/1-sharing.log" 2>&1 & PIDS="$PIDS $!"
+"$OUT/test_core" "$OUT" --generators > "$OUT/1-generators.log" 2>&1 & PIDS="$PIDS $!"
+for t in 60 97 120 133 180; do
+	"$OUT/test_core" "$OUT" --tempo $t > "$OUT/2-tempo$t.log" 2>&1 & PIDS="$PIDS $!"
+done
+"$OUT/test_core" "$OUT" --tempo 113 7 > "$OUT/2-tempo-swing.log" 2>&1 & PIDS="$PIDS $!"
+(cd "$OUT/run-ui" && ../shots_bin ../shots > ../4-ui.log 2>&1) & PIDS="$PIDS $!"
+(cd "$OUT/run-ui2" && ../shots_bin ../shots --part2 > ../4-ui2.log 2>&1) & PIDS="$PIDS $!"
+(cd "$OUT/run-ui3" && ../shots_bin ../shots --part3 > ../4-ui3.log 2>&1) & PIDS="$PIDS $!"
+for s in 1 2 3 4; do
+	mkdir -p "$OUT/run-$s"
+	(cd "$OUT/run-$s" && ../shots_bin --monkey $s 15000 > ../5-monkey$s.log 2>&1) & PIDS="$PIDS $!"
+done
+FAIL=0
+for p in $PIDS; do wait $p || FAIL=1; done
+"$OUT/test_audio" > "$OUT/3-audio.log" 2>&1 || FAIL=1 # plays in real time, so it gets the computer to itself
+cat "$OUT"/[1-5]-*.log
+[ $FAIL = 0 ] && echo "ALL GOOD" || { echo "FAILURES"; exit 1; }

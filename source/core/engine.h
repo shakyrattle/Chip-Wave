@@ -1,0 +1,93 @@
+// Chiptune synth + sequencer. Owned and driven by the audio thread only;
+// the UI talks to it through platform/audio.h. No 3DS dependencies.
+#pragma once
+#include "project.h"
+
+constexpr int SAMPLE_RATE = 22050;
+constexpr int BLOCK = 256;  // samples per stream buffer, about 11.6 ms
+constexpr int VOICES = 16;  // synth notes that can sound at once, across all tracks
+
+enum class Play : uint8_t { Stopped, Playing, Paused };
+
+struct Command {
+	enum Type : uint8_t {
+		PlayPattern, // a = pattern
+		PlaySong,    // a = first slot, b = loop at the end
+		SetLoop,     // a = loop at the end; can change while a song plays
+		TogglePause,
+		Stop,
+		SetPattern,  // a = pattern; takes over on the next bar line
+		SetMetronome,
+		HitDrum,     // a = drum, b = level
+		HitNote,     // a = synth, b = pitch, c = level
+		Blip,        // a = pitch; menu sound
+	} type;
+	uint8_t a = 0, b = 0, c = 0;
+};
+
+// What one rendered block sounded like. The UI shows the block being heard right now.
+struct BlockInfo {
+	Play state = Play::Stopped;
+	bool song = false;
+	uint8_t step = 0;
+	uint8_t pattern = 0, queued = 0;
+	uint8_t slot = 0;             // position in the song
+	uint8_t finished = 0;         // increments when a non-looping song ends
+	uint8_t drumHits[DRUMS] = {}; // increment on every trigger
+	uint8_t trackHits[TRACKS] = {};
+	uint8_t level[TRACKS] = {};   // peak, 0..255
+	int16_t scope[BLOCK] = {};    // mono mix
+};
+
+class Engine {
+public:
+	Engine();
+	void setHead(const ProjectHead& h) { static_cast<ProjectHead&>(proj) = h; }
+	void setPattern(int i, const Pattern& p) { proj.patterns[i] = p; }
+	void command(const Command& c);
+	void render(int16_t* stereo, BlockInfo& info); // renders BLOCK frames
+
+private:
+	struct DrumVoice {
+		bool active;
+		uint32_t phase, phase2, noisePhase, noiseInc;
+		uint16_t lfsr;
+		float freq, freqEnd, freqMul;
+		float body, bodyMul, noise, noiseMul;
+		uint32_t metal[6], metalInc[6]; // the clashing oscillators behind hats and cymbals
+		float hp, hp2, amp;
+		int age; // samples since the hit, for the clap's flutter
+	};
+	struct SynthVoice {
+		bool active, attacking;
+		uint8_t track;
+		uint16_t lfsr;
+		uint32_t phase, inc, base, born; // inc = base plus vibrato
+		float env, attackAdd, pluckMul, releaseMul, amp;
+		int gate, age;
+	};
+
+	void hitDrum(int d, int level);
+	void hitNote(int synth, int pitch, int level, int gate);
+	void nextStep();
+	float drum(int d);
+	float tone(SynthVoice& v);
+	void start(bool song, int at);
+	void releaseAll();
+
+	Project proj;
+	Play state = Play::Stopped;
+	bool songMode = false, loopSong = true, metronome = false;
+	uint8_t pattern = 0, queued = 0, slot = 0, finished = 0;
+	uint8_t step = 0, upcoming = 0;
+	uint32_t clock = 0, stepLen = 1; // integer step clock, see render()
+	uint32_t births = 0;
+	uint8_t drumHits[DRUMS] = {}, trackHits[TRACKS] = {};
+
+	DrumVoice drums[DRUMS] = {};
+	SynthVoice voices[VOICES] = {};
+	struct { uint32_t phase, inc; float env, mul; } clk = {};
+	float gainL[TRACKS] = {}, gainR[TRACKS] = {};
+	float table[WAVE_COUNT][32];
+	uint32_t noteInc[128];
+};

@@ -1,0 +1,126 @@
+// Song data model and the .cwp project file format. No 3DS dependencies.
+// A Project is about 420 KB: never put one on the stack (the console's main stack is 32 KB).
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+constexpr int MAX_BAR = 24;       // steps per bar in the longest time signature (a step is a 16th note)
+constexpr int MAX_BARS = 4;       // per pattern
+constexpr int MAX_STEPS = MAX_BAR * MAX_BARS;
+constexpr int MAX_PATTERNS = 99;
+constexpr int MAX_NOTES = 96;     // per synth track per pattern
+constexpr int MAX_SLOTS = 128;    // patterns in the song arrangement
+constexpr int DRUMS = 12, SYNTHS = 8, TRACKS = 1 + SYNTHS; // most a project can have
+constexpr int BPM_MIN = 60, BPM_MAX = 180, BPM_DEFAULT = 120;
+constexpr int NOTE_MIN = 36, NOTE_MAX = 95; // C2..B6
+constexpr int PARAM_MAX = 10, PAN_CENTRE = 5;
+constexpr int NAME_LEN = 20; // not NAME_MAX: the C library has a macro of that name
+
+enum TrackId : uint8_t { T_DRUMS, T_LEAD, T_CHORDS, T_BASS }; // the tracks a new project starts with
+enum DrumId : uint8_t { KICK, SNARE, CLAP, HAT, OPEN_HAT, TOM, BELL, CRASH, RIM, SHAKER, RIDE, ZAP }; // order is part of the file format
+enum Wave : uint8_t { WAVE_SQUARE, WAVE_TRIANGLE, WAVE_SAW, WAVE_NOISE, WAVE_PULSE, WAVE_SOFT, WAVE_THIN, WAVE_ORGAN, WAVE_COUNT };
+enum Level : uint8_t { LEVEL_OFF, LEVEL_SOFT, LEVEL_MID, LEVEL_LOUD };
+
+struct Note {
+	uint8_t start, pitch, len, level;
+	bool covers(int step, int p) const { return pitch == p && step >= start && step < start + len; }
+};
+
+struct NoteList {
+	uint8_t count;
+	Note notes[MAX_NOTES];
+	// Two notes of one pitch never overlap: the newcomer trims or replaces what it lands on.
+	bool add(Note n);
+	void removeAt(int i);
+	int at(int step, int pitch) const; // index or -1
+};
+
+struct Pattern {
+	uint8_t bars;
+	uint8_t bar; // steps per bar: the same in every pattern of a project
+	uint8_t drums[DRUMS][MAX_STEPS]; // Level per step
+	NoteList synth[SYNTHS];
+	int steps() const { return bars * bar; }
+	bool empty() const;
+	void clear(int newBars = 1); // keeps the steps per bar
+	void copyBar(int from, int to);
+	void setBars(int n);    // longer repeats what is there, shorter cuts the end
+	void removeBar(int i); // later bars move up
+	void removeLastBar() { removeBar(bars - 1); }
+	void rebar(const Pattern& src, int newBar); // src in another meter; steps past the new bar line are cut
+};
+
+struct DrumSound { uint8_t tone, decay, volume, mute; };
+struct SynthSound { uint8_t kind, wave, attack, release, pluck, vibrato; }; // pluck 0 = held, 10 = short
+struct Channel { uint8_t volume, pan, mute, solo; };
+
+extern const DrumSound DRUM_DEFAULT[DRUMS];
+struct Preset { const char* name; float gain; uint8_t low; SynthSound sound; }; // low: where its piano roll opens
+constexpr int PRESETS = 16;
+extern const Preset PRESET[PRESETS];
+
+struct Meter { uint8_t beats, unit; };
+constexpr int METERS = 9;
+extern const Meter METER[METERS];
+
+constexpr int SCALES = 12; // 0 = none
+struct Scale { const char* name; uint16_t notes; }; // bit n = n semitones above the root
+extern const Scale SCALE[SCALES];
+
+// Everything except the patterns, so the audio thread can be updated cheaply.
+struct ProjectHead {
+	char name[NAME_LEN + 1];
+	char artist[NAME_LEN + 1]; // may be empty
+	uint8_t bpm;
+	uint8_t meter;     // index into METER
+	uint8_t swing;     // 0..10: the off-beats come up to half a step late
+	uint8_t swingWide; // 0 = swing 16ths, 1 = swing 8ths
+	uint8_t root, scale, fold; // key; fold = the piano roll shows only its notes
+	uint8_t synths;    // how many of the synth tracks exist
+	uint8_t patternCount;
+	uint8_t songLen; // 0 = not arranged yet: play every pattern in order
+	uint8_t song[MAX_SLOTS];
+	DrumSound drum[DRUMS];
+	SynthSound synth[SYNTHS];
+	Channel mix[TRACKS];
+
+	int slots() const { return songLen ? songLen : patternCount; }
+	int slot(int i) const { return songLen ? song[i] : i; }
+	bool audible(int track) const;
+	int tracks() const { return 1 + synths; }
+	int barSteps() const { return METER[meter].beats * 16 / METER[meter].unit; }
+	int beatSteps() const; // where the metronome clicks
+	int stepUnits(int stepInBar) const; // swung length of a step: 20 = straight
+	bool inScale(int pitch) const { return !scale || SCALE[scale].notes >> ((pitch + 12 - root) % 12) & 1; }
+	int scaleMove(int pitch, int by) const; // `by` scale notes up or down, within the playable range
+};
+
+struct Project : ProjectHead {
+	Pattern patterns[MAX_PATTERNS];
+	int songBars() const;
+	int barsBefore(int slot) const;
+	void arrange();               // turns the automatic order into an editable one
+	void deletePattern(int i);    // also fixes up the song
+	void addSynth(int preset);
+	void removeSynth(int i);
+	bool shiftOctave(int synth, int dir); // the track's notes in every pattern; false (and no change) if any would leave the range
+	// Everything but the drums, `by` semitones from `base` (MAX_PATTERNS patterns) and the key root it had.
+	// A track that would leave the range moves by an octave as well. Returns a bit per synth that did.
+	uint32_t transpose(const Pattern* base, int baseRoot, int by);
+};
+
+enum class FileResult { Ok, NotAProject, NewerVersion, Corrupt, IoError, NoCard };
+
+constexpr size_t MAX_FILE_SIZE = 16 + 512 + MAX_PATTERNS * (1 + DRUMS * MAX_STEPS + SYNTHS * (1 + MAX_NOTES * 4));
+size_t projectEncode(const Project& p, uint8_t* out); // out must hold MAX_FILE_SIZE; returns the length
+// On anything but Ok, `out` holds rubbish: decode into a spare project first.
+FileResult projectDecode(const uint8_t* data, size_t size, Project& out);
+
+void projectNew(Project& p, const char* name);
+constexpr int DEMOS = 6;
+extern const char* const DEMO_NAME[DEMOS];
+void projectDemo(Project& p, int which);
+
+const char* noteLetter(int note); // "C", "C#", ...
+int noteOctave(int note);
+inline bool isBlackKey(int note) { return (0x54A >> (note % 12)) & 1; }

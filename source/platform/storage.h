@@ -1,0 +1,20 @@
+// Project files on the SD card: sdmc:/3ds/ChipWave/<NAME>.cwp
+#pragma once
+#include "../core/project.h"
+#include <cstdio>
+
+namespace storage {
+constexpr int LIST_MAX = 64;
+struct Entry { char name[NAME_LEN + 1]; };
+bool ready(); // creates the folder; re-checked on every call, so a late card is picked up
+bool exists(const char* name);
+FileResult save(const Project& p);
+FileResult load(const char* file, Project& out, bool remember = true); // `file` as list() gives it
+FileResult erase(const char* file); // permanent; `file` as list() gives it
+int list(Entry* out, int max); // sorted by name
+bool lastName(char (&out)[NAME_LEN + 1]); // most recently saved or opened project
+FILE* exportOpen(const char* name, const char* ext); // in the exports folder; replaces an earlier export
+bool exportClose(FILE* f, const char* name, const char* ext, bool keep); // false if it could not be kept
+bool readSettings(char* text, int size);
+bool writeSettings(const char* text);
+}

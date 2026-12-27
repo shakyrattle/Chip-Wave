@@ -1,0 +1,291 @@
+#pragma once
+#include <cstdio>
+#include <cstdlib>
+#include "../core/engine.h"
+#include "../core/generate.h"
+#include "../core/export.h"
+#include "../platform/storage.h"
+#include "../platform/wireless.h"
+#include "widgets.h"
+
+#define CHIPWAVE_VERSION "0.9"
+constexpr int ROLL_ROWS = 14; // piano roll rows on screen
+constexpr const char* DEVELOPER = "SHAKY RATTLE TEAM";
+
+constexpr Color TRACK_COLOR[TRACKS] = {pal::coral, pal::violet, pal::aqua, pal::mint, pal::peach,
+	pal::pink, pal::lemon, rgb(0x9CBCFF), rgb(0xC8E48C)};
+constexpr Color DRUM_COLOR[DRUMS] = {pal::coral, pal::lemon, pal::peach, pal::mint, pal::aqua, pal::violet, pal::pink, pal::lilac,
+	pal::lemon, pal::aqua, pal::peach, pal::mint};
+constexpr const char* DRUM_NAME[DRUMS] = {"KICK", "SNARE", "CLAP", "CL HAT", "OP HAT", "TOM", "BELL", "CRASH", "RIM", "SHAKER", "RIDE", "ZAP"};
+// How the rows are arranged on screen: relatives together, whatever order the file uses.
+constexpr uint8_t DRUM_ROWS[DRUMS] = {KICK, SNARE, RIM, CLAP, HAT, OPEN_HAT, SHAKER, TOM, BELL, RIDE, CRASH, ZAP};
+constexpr int drumLine(int d) { int i = 0; while (DRUM_ROWS[i] != d) i++; return i; }
+constexpr const char* WAVE_NAME[WAVE_COUNT] = {"SQUARE", "TRIANGLE", "SAW", "NOISE", "PULSE", "SOFT", "THIN", "ORGAN"};
+constexpr Color patternColor(int i) {
+	constexpr Color c[] = {pal::pink, pal::lemon, pal::mint, pal::aqua, pal::peach, pal::lilac};
+	return c[i % 6];
+}
+
+enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link };
+enum class Tab { Edit, Sound, Mixer, Song };
+enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export }; // overlay pages
+enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift };
+enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Quit };
+enum class Stamp { Note, Major, Minor, Seventh, Count };
+
+struct Settings {
+	int theme = 0, sounds = 1, preview = 1, follow = 1, tips = 1;
+	char artist[NAME_LEN + 1] = ""; // signs new projects
+	bool asked = false;             // Blip has asked for it
+};
+
+class App {
+public:
+	// System keyboard, set by the platform. False = cancelled; `optional` allows an empty answer.
+	bool (*askName)(char* name, int size, const char* hint, bool optional) = nullptr;
+
+	void start();
+	void update(const Input& in);
+	void drawTop();
+	void drawBottom();     // also handles touch
+	bool afterFrame();     // slow work outside the render frame; false = quit
+
+	void quit() { if (exportState == Export::Running) endExport(false); } // no half-written files
+
+private:
+	// --- studio.cpp: bottom screen of the studio
+	void drawStudio();
+	void drawHeader();
+	void drawTracks();
+	void drawDrums();
+	void drawRoll();
+	void drawTools();
+	void drawSound();
+	void drawScaleKeys();
+	void soundMoved();
+	void drawMixer();
+	void drawSong();
+	void studioKeys(uint32_t down, uint32_t repeat, uint32_t held);
+	// --- monitor.cpp: top screen of the studio
+	void drawMonitor();
+	void drawScope(int x, int y, int w, int h, int cols);
+	void drawOverview(int x, int y, int w, int h);
+	const char* hint(char* buf, int size);
+	// --- title.cpp: everything outside the studio
+	void drawSplashBottom();
+	void drawTitleTop();
+	void drawTitleBottom();
+	void titleKeys(uint32_t down, uint32_t repeat);
+	void drawPlayerTop();
+	void drawPlayerBottom();
+	void playerKeys(uint32_t down, uint32_t repeat);
+	void updatePlayer();
+	void toggleRepeat();
+	void playTrack(int i);
+	void drawWelcomeTop();
+	void drawWelcome();
+	void welcomeKeys(uint32_t down);
+	void endWelcome();
+	void drawSettings();
+	void settingsKeys(uint32_t down, uint32_t repeat);
+	void changeSetting(int i);
+	// --- share.cpp: export, and song transfer between two consoles
+	enum class Export { Idle, Running, Finished, Failed };
+	enum class Show { Look, Meet, Ready, Fly, Win, Oops };
+	void drawShare();
+	void drawExport();
+	void beginExport(bool asWav);
+	void pumpExport(); // renders a little more, once per frame
+	void endExport(bool ok);
+	void startLink(bool send);
+	void leaveLink();
+	void linkShow(Show s);
+	void updateLink();
+	void linkKeys(uint32_t down, uint32_t repeat);
+	void launchSong();
+	void keepGift();
+	void openGift();
+	void chirp(int pitch);
+	void drawLinkTop();
+	void drawLinkBottom();
+	// --- menu.cpp: overlay pages
+	void menuKeys(uint32_t down, uint32_t repeat);
+	void drawMenu();
+	void drawPatterns();
+	void drawTiming();
+	void drawKey();
+	void drawInstruments();
+	// Generators write straight into the pattern, so they are heard in place; genBase brings the original back.
+	void openGenerator();
+	void regenerate();
+	void rollDice();
+	void listen();
+	void closeGenerator(bool keep);
+	void drawGenerator();
+	void playChord(int i);
+	void rerollChord(int i);
+	void generatorKeys(uint32_t down, int dx, int dy);
+	void setMeter(int m);
+	void setKey(int root, int scale);
+	void drawTranspose();
+	void setTranspose(int by);
+	void shiftOctave(int dir);
+	void pickPreset(int p);
+	void removeTrack();
+	void openMenu(Page p);
+	void closePage(); // back to the menu, or out if the page was opened from the title
+	void ask(Ask a);
+	void answer(bool yes);
+	int songList(int y, int rows, int current); // returns a tapped/activated row or -1
+	void moveList(int dx, int dy, int rows);
+	bool isDemo(int i) const { return i >= fileCount; } // your own songs come first
+	const char* listName(int i) const { return isDemo(i) ? DEMO_NAME[i - fileCount] : files[i].name; }
+	int listCount() const { return DEMOS + fileCount; }
+
+	// --- app.cpp: editing
+	Pattern& pat() { return proj.patterns[view]; }
+	NoteList& roll() { return pat().synth[track - 1]; }
+	int& pitch() { return pitchOf[track - 1]; }
+	int& low() { return lowOf[track - 1]; }
+	int bar() const { return proj.barSteps(); }
+	const char* trackName(int t); // "LEAD", or "LEAD 2" when there are several
+	// The piano roll's rows, lowest first: every pitch, or only the key's when folded.
+	void buildRows();
+	int rowOf(int pitch) const;   // first row at or above this pitch
+	int bottomRow() const;
+	void scrollRoll(int row);
+	void showPitch();
+	void editedHead() { headDirty = dirty = true; }
+	void editPattern();   // call BEFORE changing the pattern: takes the undo snapshot
+	void undo();
+	void flush();         // sends edits to the audio thread
+	void setDrum(int d, int s, int level);
+	void hearDrum(int d);
+	void hearNote(int p);
+	bool quiet() const { return now.state != Play::Playing && settings.preview; }
+	void selectPattern(int p);
+	void selectTrack(int t);
+	void selectStep(int s);
+	void addPattern(bool copy);
+	void addBar();
+	void setLevel(int l);
+	void clampView();
+	void frameNotes();
+	void setBpm(int bpm);
+	void playPause();
+	void stop() { audioStop(); }
+	void audioStop();
+	void playSongFrom(int slot);
+	void toggleMetronome();
+	void setSongMode(bool song);
+	void adopt();         // spare -> proj, fresh editing state
+	void enterStudio();
+	void toast(const char* msg, Color c);
+	void report(FileResult r, const char* success);
+	void backdrop(int w);
+	bool typeName(char (&name)[NAME_LEN + 1], const char* hint, bool optional); // true = confirmed
+
+	// note dragging, shared by touch and buttons
+	enum class Grab { None, Fresh, Move, Resize };
+	void grab(Grab g, int step, int pitch, bool keys);
+	void drag(int dStep, int dPitch, int dLen);
+	void drop();
+	struct {
+		Grab mode = Grab::None;
+		bool keys = false, moved = false;
+		int step = 0, pitch = 0;       // where it was grabbed
+		int dStep = 0, dPitch = 0, dLen = 0;
+		int count = 0;
+		Note notes[4];
+		NoteList base;                 // the track without the grabbed notes
+	} held;
+
+	Project proj, spare;
+	bool dirty = false, headDirty = false, allDirty = false, patDirty = false;
+	char savedAs[NAME_LEN + 1] = ""; // file this project came from, "" if none
+	Settings settings;
+
+	Scene scene = Scene::Splash;
+	int sceneTime = 0;
+	float intro = 1;
+
+	// studio
+	Tab tab = Tab::Edit;
+	int track = T_DRUMS, view = 0, step = 0, drumRow = KICK;
+	int pitchOf[SYNTHS] = {}, lowOf[SYNTHS] = {};
+	uint8_t rows[NOTE_MAX - NOTE_MIN + 1] = {};
+	int rowCount = 0;
+	bool adding = false;      // the instrument page adds a track instead of changing one
+	int moved = 0, movedRoot = 0; // the transpose page: semitones so far, and the root it opened with
+	uint32_t jumped = 0;
+	bool meterBase = false;   // `spare` holds the patterns from before the first meter change
+	int level = LEVEL_MID, lastLen = 2;
+	Stamp stamp = Stamp::Note;
+	bool songMode = false, metronome = false;
+	int songCursor = 0, songScroll = 0;
+	int songPress = -1, songHold = 0, songDrag = -1, pressX = 0, pressY = 0; // a part being held, then carried
+	ChordGen chordGen;
+	DrumGen drumGen;
+	Pattern genBase;
+	bool genPlaying = false, keyFromGen = false; // the Key page returns to the generator
+	int genBars = 1;
+	int paint = -1, paintRow = 0;
+	bool scrollKeys = false;
+	int scrollFrom = 0, scrollY = 0, soundingKey = -1;
+	int idle = 0; // frames since the last edit or cursor move, so "follow" stays polite
+	bool keysLast = true;
+
+	static constexpr int UNDO = 24;
+	struct Snapshot { int pattern; Pattern data; };
+	Snapshot history[UNDO];
+	int historyTop = 0, historyCount = 0;
+	bool gesture = false; // one snapshot per touch or button press
+
+	// what is sounding
+	BlockInfo now;
+	uint8_t seenDrums[DRUMS] = {};
+	float flash[DRUMS] = {}, meter[TRACKS] = {};
+	float bounce = 0;
+	int8_t ghost[100] = {};
+
+	// overlay
+	bool menuOpen = false;
+	float menuAnim = 0;
+	Page page = Page::Main, askFrom = Page::Main;
+	Ask asking = Ask::NewUnsaved;
+	int focus = 0, scroll = 0, helpPage = 0;
+	bool activate = false;
+	bool fromMenu = false;    // this page was opened from the project menu, so BACK returns there
+	storage::Entry files[storage::LIST_MAX];
+	int fileCount = 0;
+	int loadIndex = 0;
+	bool deleting = false;    // the load page deletes instead
+	bool cardOk = true;
+	char lastFile[NAME_LEN + 1] = "";
+	Todo todo = Todo::None;
+
+	// sharing
+	WavExport wav;
+	FILE* exportFile = nullptr;
+	const char* exportExt = "";
+	Export exportState = Export::Idle;
+	Transfer transfer;
+	Show show = Show::Look;
+	Scene linkBack = Scene::Title;
+	bool linkSend = false;
+	int showTime = 0;
+	float showUp = 0, cartY = 0; // progress as shown, and how far the cartridge has been pushed
+	wireless::Host foundHosts[wireless::HOSTS];
+	int foundCount = 0;
+	const char* oops = "";
+
+	// title, settings, player
+	int titleFocus = 0, setFocus = 0;
+	int playing = -1, wanted = -1, gap = 0;
+	bool repeatOne = false;
+	uint8_t seenFinished = 0;
+
+	char toastMsg[48] = "";
+	Color toastColor = 0;
+	int toastTime = 0;
+};
