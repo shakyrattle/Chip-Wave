@@ -14,6 +14,7 @@ constexpr int DRUMS = 12, SYNTHS = 8, TRACKS = 1 + SYNTHS; // most a project can
 constexpr int BPM_MIN = 60, BPM_MAX = 180, BPM_DEFAULT = 120;
 constexpr int NOTE_MIN = 36, NOTE_MAX = 95; // C2..B6
 constexpr int PARAM_MAX = 10, PAN_CENTRE = 5;
+constexpr int ECHO_STEPS = 4;
 constexpr int NAME_LEN = 20; // not NAME_MAX: the C library has a macro of that name
 
 enum TrackId : uint8_t { T_DRUMS, T_LEAD, T_CHORDS, T_BASS }; // the tracks a new project starts with
@@ -22,7 +23,9 @@ enum Wave : uint8_t { WAVE_SQUARE, WAVE_TRIANGLE, WAVE_SAW, WAVE_NOISE, WAVE_PUL
 enum Level : uint8_t { LEVEL_OFF, LEVEL_SOFT, LEVEL_MID, LEVEL_LOUD };
 
 struct Note {
-	uint8_t start, pitch, len, level;
+	uint8_t start, pitch, len;
+	uint8_t level : 2;
+	uint8_t slide : 1 = 0; // glides in from the note before it
 	bool covers(int step, int p) const { return pitch == p && step >= start && step < start + len; }
 };
 
@@ -52,7 +55,7 @@ struct Pattern {
 
 struct DrumSound { uint8_t tone, decay, volume, mute; };
 struct SynthSound { uint8_t kind, wave, attack, release, pluck, vibrato; }; // pluck 0 = held, 10 = short
-struct Channel { uint8_t volume, pan, mute, solo; };
+struct Channel { uint8_t volume, pan, mute, solo, echo; }; // echo: how much is sent to it
 
 extern const DrumSound DRUM_DEFAULT[DRUMS];
 struct Preset { const char* name; float gain; uint8_t low; SynthSound sound; }; // low: where its piano roll opens
@@ -75,6 +78,8 @@ struct ProjectHead {
 	uint8_t meter;     // index into METER
 	uint8_t swing;     // 0..10: the off-beats come up to half a step late
 	uint8_t swingWide; // 0 = swing 16ths, 1 = swing 8ths
+	uint8_t echoTime;  // steps between echoes, 1..ECHO_STEPS
+	uint8_t echoFade;  // 0 = one or two echoes, 10 = they go on and on
 	uint8_t root, scale, fold; // key; fold = the piano roll shows only its notes
 	uint8_t synths;    // how many of the synth tracks exist
 	uint8_t patternCount;

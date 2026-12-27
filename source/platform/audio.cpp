@@ -11,7 +11,7 @@ static constexpr int QUEUE = 32;
 static constexpr size_t BYTES = BLOCK * 2 * sizeof(s16);
 
 static bool running = false;
-static volatile bool quit = false;
+static volatile bool quit = false, live = false;
 static Thread thread = nullptr;
 static LightEvent wake;
 static s16* samples = nullptr;
@@ -58,6 +58,9 @@ static void audioThread(void*) {
 	int next = 0;
 	while (!quit) {
 		while (!quit && (wave[next].status == NDSP_WBUF_FREE || wave[next].status == NDSP_WBUF_DONE)) {
+			int waiting = 0;
+			for (auto& w : wave) waiting += w.status == NDSP_WBUF_QUEUED || w.status == NDSP_WBUF_PLAYING;
+			if (waiting >= BUFFERS - live) break; // one fewer while playing live: a pad is heard 12 ms sooner
 			fill(next);
 			next = (next + 1) % BUFFERS;
 		}
@@ -147,6 +150,8 @@ void publishAll(const Project& p) {
 	LightLock_Unlock(&lock);
 }
 
+void quick(bool on) { live = on; }
+
 void send(Command c) {
 	if (!running) return;
 	LightLock_Lock(&lock);
@@ -158,7 +163,12 @@ void poll(BlockInfo& out) {
 	if (!running) return;
 	LightLock_Lock(&lock);
 	for (int i = 0; i < BUFFERS; i++)
-		if (wave[i].status == NDSP_WBUF_PLAYING) { last = info[i]; break; }
+		if (wave[i].status == NDSP_WBUF_PLAYING) {
+			last = info[i];
+			const u32 at = ndspChnGetSamplePos(0);
+			last.played = uint16_t(at < BLOCK ? at : BLOCK);
+			break;
+		}
 	out = last;
 	LightLock_Unlock(&lock);
 }

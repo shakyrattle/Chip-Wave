@@ -12,4 +12,5 @@ void publishPattern(int i, const Pattern& p);
 void publishAll(const Project& p);
 void send(Command c);
 void poll(BlockInfo& out);      // describes the audio being heard right now
+void quick(bool on);            // less sound queued ahead, for playing live
 }

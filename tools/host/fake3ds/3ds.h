@@ -31,6 +31,7 @@ struct ndspWaveBuf { s16* data_pcm16; u32 nsamples; volatile u8 status; };
 Result ndspInit(); void ndspExit();
 void ndspSetCallback(void (*)(void*), void*);
 void ndspChnWaveBufAdd(int, ndspWaveBuf*); void ndspChnWaveBufClear(int);
+u32 ndspChnGetSamplePos(int);
 void DSP_FlushDataCache(const void*, u32);
 inline void ndspSetOutputMode(int) {} inline void ndspChnReset(int) {} inline void ndspChnSetInterp(int, int) {}
 inline void ndspChnSetRate(int, float) {} inline void ndspChnSetFormat(int, u16) {} inline void ndspChnSetMix(int, float*) {}

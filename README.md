@@ -31,7 +31,9 @@ Your guide is **Blip**, the little chip who shares tips on the top screen.
   SETTINGS, or for one project under ARTIST in the project menu.
 - **Play it live:** the JAM tab has drum pads and a piano. Press REC, wait for the count-in and play while the pattern
   loops. Every round adds more, notes snap to the beat, and undo takes back one round.
-- **Mixer:** a channel strip per track with fader, level meter, pan, mute and solo. **Undo and redo:** the last 24 edits.
+  It learns whether you tap early or late. Press a pad or key near the bottom for loud, near the top for soft.
+- **Slides:** a note can bend in from the one before, in the piano roll or by dragging across the keys in JAM.
+- **Mixer:** a channel strip per track with fader, level meter, pan, echo, mute and solo. The echo follows the tempo. **Undo and redo:** the last 24 edits.
 - **Autosave:** unsaved work is backed up a moment after you stop editing. If the battery dies or the app closes, Blip has
   your song at the next start. Your saved files are only changed when you save.
 
@@ -95,7 +97,7 @@ jingle, and `swift tools/make_qr.swift docs/install-qr.png` its QR code. After c
 
 ## Controls
 
-In the mixer, D-Pad left/right picks a track, up/down sets its volume and A mutes it. Elsewhere:
+In the mixer, D-Pad left/right picks a track, up/down sets its volume, Circle Pad up/down its echo, and A mutes it. Elsewhere:
 
 | Button | Action | | Button | Action |
 |---|---|---|---|---|
@@ -107,7 +109,7 @@ In the mixer, D-Pad left/right picks a track, up/down sets its volume and A mute
 | L / R | Change track | | ZL / ZR (New 3DS) | Change tab |
 
 In the JAM tab every button is a drum pad or a piano key, except START, which records, and SELECT, which goes back to EDIT.
-ZL and ZR change the octave of the piano.
+ZL and ZR change the octave of the piano. Hold the Circle Pad up to play softly, or down to play loudly.
 
 Everything also works by touch. Drums: tap steps, or drag along a row to paint. Piano roll: tap empty
 space to add a note and drag sideways to stretch it, drag a note to move it, drag its right end to
@@ -139,3 +141,7 @@ choose a key, the pattern number to copy, resize or delete patterns, and + next 
 - **Projects:** `sdmc:/3ds/ChipWave/<name>.cwp`, versioned with a CRC-32. Files are fully validated
   before they replace anything in memory, and saves are written to a new file first. Projects from
   every earlier version still open. Settings live in `settings.txt` in the same folder.
+
+## Transparency
+
+AI was used for part of this project's development: Claude, Anthropic's AI model, helped write the code base. The ideas, the direction and the testing on real hardware come from the Shaky Rattle Team.

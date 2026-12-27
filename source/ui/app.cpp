@@ -204,6 +204,12 @@ void App::addBar() {
 	step = (from + 1) * bar() + step % bar();
 	toast("BAR ADDED, COPIED FROM THE LAST ONE", pal::mint);
 }
+void App::toggleSlide() { // like the loudness: for the note under the cursor, and the ones to come
+	const int i = roll().at(step, pitch());
+	sliding = i >= 0 ? !roll().notes[i].slide : !sliding;
+	if (i >= 0) { editPattern(); roll().notes[i].slide = sliding; }
+	toast(!sliding ? "NO SLIDE" : i >= 0 ? "SLIDES IN FROM THE NOTE BEFORE" : "NEW NOTES WILL SLIDE IN", pal::mint);
+}
 void App::setLevel(int l) {
 	level = l;
 	if (track == T_DRUMS) {
@@ -291,7 +297,7 @@ void App::grab(Grab g, int s, int p, bool keys) {
 			if (o >= 0) {
 				// In a key, chords are stacked from its own notes: root, third, fifth, seventh.
 				int q = proj.scale && o ? proj.scaleMove(p, o == 10 ? 6 : o == 7 ? 4 : 2) : p + o;
-				if (q <= NOTE_MAX) held.notes[held.count++] = {uint8_t(s), uint8_t(q), uint8_t(len), uint8_t(level)};
+				if (q <= NOTE_MAX) held.notes[held.count++] = {uint8_t(s), uint8_t(q), uint8_t(len), uint8_t(level), sliding};
 			}
 		if (held.base.count + held.count > MAX_NOTES) {
 			held.mode = Grab::None;

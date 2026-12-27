@@ -239,7 +239,7 @@ int main(int argc, char** argv) {
 	{ // mixer
 		Rig r; projectDemo(*r.p, 0); r.p->mix[T_LEAD].solo = 1; r.send(); r.e->command({Command::PlayPattern, 2}); r.run(100);
 		CHECK(bi.level[T_LEAD] > 0 && !bi.level[T_DRUMS] && !bi.level[T_BASS], "solo silences the other tracks");
-		r.p->mix[T_LEAD].pan = 0; r.send(); r.run(60); int l = 0, rr = 0;
+		r.p->mix[T_LEAD].pan = 0; for (auto& c : r.p->mix) c.echo = 0; r.send(); r.run(300); int l = 0, rr = 0;
 		for (int i = 0; i < 40; i++) { r.run(1); for (int k = 0; k < BLOCK; k++) { l += abs(buf[k * 2]); rr += abs(buf[k * 2 + 1]); } }
 		CHECK(l > 1000 && rr < l / 50, "pan moves a track to one side");
 	}
@@ -339,6 +339,26 @@ int main(int argc, char** argv) {
 		for (int d = 0; d < DEMOS; d++) { projectDemo(*a, d); int off = 0, notes = 0, full = 0; for (int i = 0; i < a->patternCount; i++) for (int t = 0; t < a->synths; t++) { full += a->patterns[i].synth[t].count >= MAX_NOTES; for (int k = 0; k < a->patterns[i].synth[t].count; k++) { notes++; off += !a->inScale(a->patterns[i].synth[t].notes[k].pitch); } }
 			CHECK(!off && !full && notes > 200, "%s: %d notes, %d outside its key", a->name, notes, off); }
 	}
+	{ // echo and slides
+		Rig r; for (auto& c : r.p->mix) c.pan = PAN_CENTRE; r.p->mix[0].echo = 8; r.p->echoTime = 2; r.p->echoFade = 5; r.send(); r.run(60); r.e->command({Command::HitDrum, RIM, 3});
+		std::vector<int> L, R; for (int b = 0; b < 200; b++) { r.run(1); for (int k = 0; k < BLOCK; k++) { L.push_back(abs(buf[k * 2])); R.push_back(abs(buf[k * 2 + 1])); } }
+		auto at = [&](std::vector<int>& x, int n) { int c = n * SAMPLE_RATE / 4, m = 0; for (int i = c - 40; i < c + 1200; i++) if (i >= 0) m = std::max(m, x[i]); return m; };
+		int before = 0; for (int i = SAMPLE_RATE / 4 - 1500; i < SAMPLE_RATE / 4 - 60; i++) before = std::max(before, L[i]);
+		CHECK(at(L, 1) > 1000 && before < at(L, 1) / 8, "an echo comes back after exactly two steps (%d, %d just before)", at(L, 1), before);
+		CHECK(at(L, 1) > at(R, 1) * 2 && at(R, 2) > at(L, 2) * 2 && at(L, 1) > at(R, 2) && at(R, 2) > at(L, 3) && at(L, 3) > at(R, 4), "and bounces between the sides, fading: %d %d %d %d", at(L, 1), at(R, 2), at(L, 3), at(R, 4));
+		r.run(2000); CHECK(peakNow() == 0, "until there is true silence");
+		projectDemo(*r.p, 4); for (auto& c : r.p->mix) c.echo = 10; r.p->echoFade = 10; r.p->echoTime = 1; r.send(); r.e->command({Command::PlaySong, 0, 1}); int peak = 0; for (int i = 0; i < 6000; i++) { r.run(1); peak = std::max(peak, peakNow()); if (i % 200 == 0) { r.p->bpm = 60 + rand() % 121; r.p->echoTime = 1 + rand() % 4; r.e->setHead(*r.p); } }
+		r.e->command({Command::Stop}); int blocks = 0; while (blocks < 9000) { r.run(1); blocks++; if (!peakNow()) break; } CHECK(peak < 32001 && blocks < 9000, "everything at full echo stays in range and dies away in %.0f s", blocks * double(BLOCK) / SAMPLE_RATE);
+	}
+	{
+		auto pitchAt = [](const std::vector<double>& x, size_t from, size_t n) { int c = 0; size_t first = 0, last = 0; for (size_t i = from + 1; i < from + n; i++) if (x[i - 1] < 0 && x[i] >= 0) { if (!c++) first = i; last = i; } return c > 1 ? (c - 1) * double(SAMPLE_RATE) / (last - first) : 0; };
+		for (bool on : {false, true}) {
+			Rig r; r.p->synth[0] = {0, WAVE_SOFT, 0, 2, 0, 0}; auto& l = r.p->patterns[0].synth[0]; l.add({0, 57, 8, 2}); l.add({8, 69, 8, 2}); l.notes[0].slide = l.notes[1].slide = on; r.send(); r.e->command({Command::PlayPattern, 0});
+			auto x = capture(r, 0, 170); const size_t half = SAMPLE_RATE; double a = pitchAt(x, 2000, 4000), early = pitchAt(x, half + 100, 700), late = pitchAt(x, half + 4000, 5000); int jump = 0; for (size_t i = half - 300; i < half + 2000; i++) jump = std::max(jump, int(fabs(x[i] - x[i - 1])));
+			CHECK(fabs(a - 220) < 3 && fabs(late - 440) < 4 && (on ? early > 215 && early < 330 : early > 425), "a note %s: %.0f Hz, %.0f as the next starts, %.0f in the end", on ? "that slides" : "that doesn't slide", a, early, late);
+		}
+		Rig r; r.p->synth[0] = {0, WAVE_SOFT, 2, 2, 0, 0}; r.send(); r.run(2); r.e->command({Command::HoldNote, 0, 57, 2}); r.run(20); r.e->command({Command::LetGo, 0, 57}); r.e->command({Command::HoldNote, 0, 69, 2 | 4}); auto x = capture(r, 0, 40); double early = pitchAt(x, 100, 700), late = pitchAt(x, 5000, 4000); CHECK(early < 330 && fabs(late - 440) < 4, "a finger slides too: %.0f to %.0f Hz", early, late); r.e->command({Command::LetGo, 0, 69}); r.run(60); CHECK(peakNow() == 0, "and lets go of the right note");
+	}
 	{ // files
 		auto a = std::make_unique<Project>(), b = std::make_unique<Project>(); std::vector<uint8_t> f(MAX_FILE_SIZE + 1);
 		for (int d = 0; d < DEMOS; d++) { projectDemo(*a, d); size_t n = projectEncode(*a, f.data()); CHECK(projectDecode(f.data(), n, *b) == FileResult::Ok && same(*a, *b), "demo %d survives save and load (%zu bytes)", d + 1, n); }
@@ -355,7 +375,7 @@ int main(int argc, char** argv) {
 		srand(3); int wrong = 0;
 		for (int i = 0; i < 4000; i++) {
 			std::vector<uint8_t> v(f.begin(), f.begin() + 16 + rand() % (n - 16)); for (int k = 0; k < 6; k++) { size_t at = 16 + rand() % (v.size() - 15); if (at < v.size()) v[at] = rand(); }
-			v[4] = 1 + rand() % 5; uint32_t len = v.size() - 16, c = crc(v.data() + 16, len); memcpy(&v[8], &len, 4); memcpy(&v[12], &c, 4);
+			v[4] = 1 + rand() % 6; uint32_t len = v.size() - 16, c = crc(v.data() + 16, len); memcpy(&v[8], &len, 4); memcpy(&v[12], &c, 4);
 			if (projectDecode(v.data(), v.size(), *b) == FileResult::Ok) wrong += b->patternCount < 1 || b->patternCount > MAX_PATTERNS;
 		}
 		CHECK(!wrong, "4000 forged files are read without a crash");

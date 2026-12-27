@@ -1,5 +1,6 @@
 #include "engine.h"
 #include <cmath>
+#include <cstring>
 
 static constexpr float SR = float(SAMPLE_RATE);
 static constexpr float SILENT = 0.0004f;
@@ -69,6 +70,8 @@ void Engine::releaseAll() {
 }
 void Engine::start(bool song, int at) {
 	releaseAll();
+	memset(lastPitch, 0, sizeof lastPitch);
+	memset(chord, 0, sizeof chord);
 	songMode = song;
 	if (song) {
 		slot = at < proj.slots() ? at : 0;
@@ -111,15 +114,17 @@ void Engine::command(const Command& c) {
 		if (c.a < DRUMS && c.b <= LEVEL_LOUD) hitDrum(c.a, c.b);
 		break;
 	case Command::HitNote:
-		if (c.a < SYNTHS && c.b < 128 && c.c <= LEVEL_LOUD) hitNote(c.a, c.b, c.c, SAMPLE_RATE / 5);
+		if (c.a < SYNTHS && c.b < 128 && c.c <= LEVEL_LOUD) { newChord(c.a); hitNote(c.a, c.b, c.c, SAMPLE_RATE / 5); }
 		break;
 	case Command::HoldNote:
-		if (c.a < SYNTHS && c.b < 128 && c.c <= LEVEL_LOUD) hitNote(c.a, c.b, c.c, SAMPLE_RATE * 60, true); // a minute at most
+		if (c.a >= SYNTHS || c.b >= 128 || c.c > (4 | LEVEL_LOUD)) break;
+		newChord(c.a);
+		hitNote(c.a, c.b, c.c & 3, SAMPLE_RATE * 60, true, c.c & 4); // a minute at most
 		break;
 	case Command::LetGo:
 		if (c.a >= SYNTHS || c.b >= 128) break;
 		for (auto& v : voices)
-			if (v.active && v.live && v.track == c.a && v.base == noteInc[c.b]) { v.gate = 0; v.live = false; }
+			if (v.active && v.live && v.track == c.a && v.pitch == c.b) { v.gate = 0; v.live = false; }
 		break;
 	case Command::Blip:
 		clk = {0, noteInc[c.a & 127], 0.13f, decay(70)};
@@ -155,7 +160,7 @@ void Engine::hitDrum(int d, int level) {
 	if (d == HAT) drums[OPEN_HAT].noiseMul = decay(20); // closing the hat chokes the open one
 }
 
-void Engine::hitNote(int synth, int pitch, int level, int gate, bool live) {
+void Engine::hitNote(int synth, int pitch, int level, int gate, bool live, bool slide) {
 	static const uint16_t attackMs[] = {2, 6, 12, 20, 35, 55, 80, 120, 180, 260, 400};
 	static const uint16_t releaseMs[] = {25, 50, 90, 140, 210, 300, 430, 620, 900, 1300, 2000};
 	static const uint16_t pluckMs[] = {0, 6000, 3600, 2400, 1600, 1100, 750, 500, 330, 210, 130};
@@ -165,9 +170,20 @@ void Engine::hitNote(int synth, int pitch, int level, int gate, bool live) {
 	uint32_t bestScore = 0;
 	for (auto& v : voices) {
 		uint32_t age = births - v.born;
-		uint32_t score = !v.active ? 0x80000000u : v.track == synth && v.base == noteInc[pitch] ? 0x60000000u
+		uint32_t score = !v.active ? 0x80000000u : v.track == synth && v.pitch == pitch ? 0x60000000u
 			: (v.gate <= 0 ? 0x40000000u : 0) + (age < 0x10000000u ? age : 0x10000000u) + 1;
 		if (!best || score > bestScore) { best = &v; bestScore = score; }
+	}
+	// A slide starts from the nearest note of the chord before, and takes over its voice if that has let go.
+	uint32_t from = slide && lastPitch[synth] ? noteInc[lastPitch[synth]] : 0;
+	if (slide) {
+		SynthVoice* near = nullptr;
+		for (auto& v : voices)
+			if (v.active && v.track == synth && v.chord == lastChord[synth] && (!near || abs(v.pitch - pitch) < abs(near->pitch - pitch))) near = &v;
+		if (near) {
+			from = near->base;
+			if (near->gate <= SAMPLE_RATE / 50) best = near;
+		}
 	}
 	SynthVoice& v = *best;
 	const SynthSound& s = proj.synth[synth];
@@ -175,7 +191,16 @@ void Engine::hitNote(int synth, int pitch, int level, int gate, bool live) {
 	v.active = v.attacking = true; // a reused voice attacks from its current level: no click
 	v.track = synth;
 	v.born = ++births;
+	v.pitch = lastPitch[synth] = uint8_t(pitch);
+	v.chord = chord[synth];
+	v.glideLeft = 0;
 	v.inc = v.base = noteInc[pitch];
+	if (from && from != v.base) {
+		const int time = SAMPLE_RATE * 10 / proj.bpm; // two thirds of a step
+		v.glide = int32_t((int64_t(v.base) - int64_t(from)) / time);
+		v.glideLeft = time;
+		v.inc = v.base = from;
+	}
 	v.age = 0;
 	v.amp = LEVEL_GAIN[level];
 	v.attackAdd = 1000.0f / (attackMs[s.attack] * SR);
@@ -228,6 +253,11 @@ float Engine::drum(int d) {
 }
 
 float Engine::tone(SynthVoice& v) {
+	if (v.glideLeft) {
+		v.base += uint32_t(v.glide);
+		if (!--v.glideLeft) v.base = noteInc[v.pitch];
+		v.inc = v.base;
+	}
 	if (v.gate > 0) {
 		v.gate--;
 		if (v.attacking) {
@@ -310,9 +340,14 @@ void Engine::nextStep() {
 	for (int t = 0; t < proj.synths; t++) {
 		if (!proj.audible(1 + t)) continue;
 		const NoteList& l = p.synth[t];
-		for (int i = 0; i < l.count; i++)
-			if (l.notes[i].start == step)
-				hitNote(t, l.notes[i].pitch, l.notes[i].level, gate(l.notes[i].len));
+		bool first = true;
+		for (int i = 0; i < l.count; i++) {
+			const Note& n = l.notes[i];
+			if (n.start != step) continue;
+			if (first) newChord(t);
+			first = false;
+			hitNote(t, n.pitch, n.level, gate(n.len), false, n.slide);
+		}
 	}
 	if (metronome && step % bar % proj.beatSteps() == 0) clk = {0, hz(step % bar ? 1100 : 1650), 0.22f, 0.9955f};
 }
@@ -334,6 +369,10 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 		if (!depth || in <= 0) { v.inc = v.base; continue; }
 		v.inc = v.base + int32_t(v.base * 0.0035f * depth * (in < 1 ? in : 1) * sinf(v.age * 0.4f)); // about 5.5 Hz
 	}
+	const float echoWant = float(SAMPLE_RATE) * 15 / proj.bpm * proj.echoTime, echoKeep = proj.echoFade * 0.085f;
+	bool sending = false;
+	for (int t = 0; t < TRACKS; t++) sending |= proj.mix[t].echo || echoSend[t] > SILENT;
+	if (echoIdle >= ECHO_LEN) echoAt = echoWant;
 	for (int i = 0; i < BLOCK; i++) {
 		// Exact integer clock: a step lasts SR*60/(bpm*4) samples and the remainder is
 		// carried over, so timing never drifts and tempo changes keep their phase.
@@ -357,7 +396,7 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 			if (v.active) sumL[1 + v.track] += tone(v);
 		for (int t = 1; t < TRACKS; t++) sumR[t] = sumL[t];
 
-		float l = 0, r = 0;
+		float l = 0, r = 0, toEcho = 0;
 		for (int t = 0; t < TRACKS; t++) {
 			gainL[t] += (wantL[t] - gainL[t]) * 0.01f; // no zipper noise from the sliders
 			gainR[t] += (wantR[t] - gainR[t]) * 0.01f;
@@ -366,6 +405,29 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 			if (m > peak[t]) peak[t] = m;
 			l += a;
 			r += b;
+			if (sending) {
+				echoSend[t] += (proj.mix[t].echo * 0.07f - echoSend[t]) * 0.01f;
+				toEcho += (a + b) * echoSend[t];
+			}
+		}
+		if (sending || echoIdle < ECHO_LEN) {
+			// Echoes bounce between the sides, a little duller each time. A new tempo bends them, like tape.
+			echoAt += (echoWant - echoAt) * 0.0006f;
+			float back = float(echoHead) - echoAt;
+			if (back < 0) back += ECHO_LEN;
+			const int at = int(back), next = at + 1 < ECHO_LEN ? at + 1 : 0;
+			const float part = back - at;
+			const float el = echoL[at] + (echoL[next] - echoL[at]) * part, er = echoR[at] + (echoR[next] - echoR[at]) * part;
+			// Tiny leftovers become true zeros: the console's processor is slow with numbers that small.
+			auto settle = [](float x) { return fabsf(x) < 0.00002f ? 0.0f : x; };
+			softL = settle(softL + (toEcho * 0.5f + er * echoKeep - softL) * 0.55f);
+			softR = settle(softR + (el * (0.35f + echoKeep * 0.65f) - softR) * 0.55f);
+			echoL[echoHead] = softL;
+			echoR[echoHead] = softR;
+			if (++echoHead == ECHO_LEN) echoHead = 0;
+			echoIdle = softL != 0 || softR != 0 ? 0 : echoIdle + (echoIdle < ECHO_LEN);
+			l += el * 0.9f + er * 0.35f;
+			r += er * 0.9f + el * 0.35f;
 		}
 		if (clk.env > 0) {
 			clk.phase += clk.inc;

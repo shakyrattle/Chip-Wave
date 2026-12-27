@@ -28,6 +28,10 @@ mkdir -p "$OUT/run-up1" "$OUT/run-up2"
 (cd "$OUT/run-ui2" && ../shots_bin ../shots --part2 > ../4-ui2.log 2>&1) & PIDS="$PIDS $!"
 (cd "$OUT/run-ui3" && ../shots_bin ../shots --part3 > ../4-ui3.log 2>&1) & PIDS="$PIDS $!"
 (cd "$OUT/run-ui4" && ../shots_bin ../shots --part4 > ../4-ui4.log 2>&1) & PIDS="$PIDS $!"
+for b in 90 120 150 175; do # a player with uneven timing, recorded in JAM
+	rm -rf "$OUT/run-p$b"; mkdir -p "$OUT/run-p$b"
+	(cd "$OUT/run-p$b" && ../shots_bin . --player $b > ../6-player$b.log 2>&1) & PIDS="$PIDS $!"
+done
 for s in 1 2 3 4; do
 	mkdir -p "$OUT/run-$s"
 	(cd "$OUT/run-$s" && ../shots_bin --monkey $s 15000 > ../5-monkey$s.log 2>&1) & PIDS="$PIDS $!"
@@ -35,5 +39,5 @@ done
 FAIL=0
 for p in $PIDS; do wait $p || FAIL=1; done
 "$OUT/test_audio" > "$OUT/3-audio.log" 2>&1 || FAIL=1 # plays in real time, so it gets the computer to itself
-cat "$OUT"/[1-5]-*.log
+cat "$OUT"/[1-6]-*.log
 [ $FAIL = 0 ] && echo "ALL GOOD" || { echo "FAILURES"; exit 1; }

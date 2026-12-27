@@ -201,7 +201,8 @@ void App::drawRoll() {
 					if (i < 0) grab(Grab::Fresh, s, p, false);
 					else {
 						const Note& n = roll().notes[i];
-						level = n.level; // new notes continue with the loudness you touched
+						level = n.level; // new notes continue like the one you touched
+						sliding = n.slide;
 						lastLen = n.len;
 						grab(n.len > 1 && s == n.start + n.len - 1 ? Grab::Resize : Grab::Move, s, p, false);
 					}
@@ -283,6 +284,16 @@ void App::drawRoll() {
 		Color c = !on ? pal::mist : sounding ? pal::white : TRACK_COLOR[track];
 		gfx::rect(x + (cutL ? 0 : 1), y + 1, w - (cutL ? 0 : 1) - (cutR ? 0 : 1), ROLL_ROW - 3, c);
 		for (int k = 0; k < n.level && !cutL && 5 + k * 3 < w - 1; k++) gfx::rect(x + 3 + k * 3, y + 4, 2, 2, pal::ink);
+		if (n.slide && !cutL) { // a little ramp from the side the slide comes from
+			const Note* from = nullptr;
+			for (int k = 0; k < l.count; k++) {
+				const Note& o = l.notes[k];
+				if (o.start < n.start && (!from || o.start > from->start || (o.start == from->start && abs(o.pitch - n.pitch) < abs(from->pitch - n.pitch)))) from = &o;
+			}
+			const int up = !from || from->pitch == n.pitch ? 0 : from->pitch < n.pitch ? 1 : -1;
+			for (int k = 1; k <= 4; k++) gfx::rect(x + 1 - k * 2, y + 3 + up * k * 2, 3, 3, pal::ink);
+			for (int k = 1; k <= 3; k++) gfx::rect(x + 1 - k * 2, y + 4 + up * k * 2, 2, 1, c);
+		}
 		if (n.len > 1 && !cutR) gfx::rect(x + w - 4, y + 2, 1, ROLL_ROW - 5, pal::ink); // resize grip
 	}
 	if (above) { blob(296, 61, 18, 10, 2, pal::coral); textC(305, 63, "^", pal::white); }
@@ -294,18 +305,21 @@ void App::drawRoll() {
 void App::drawTools() {
 	const int y = 202, h = 13;
 	static const char* lv[] = {"SOFT", "MID", "LOUD"};
-	if (button(6, y, 34, h, pal::lemon, lv[level - 1])) setLevel(level % 3 + 1);
+	const bool drums = track == T_DRUMS;
+	if (button(6, y, drums ? 34 : 20, h, pal::lemon, drums ? lv[level - 1] : nullptr)) setLevel(level % 3 + 1);
+	if (!drums) // dots, as on the notes
+		for (int i = 0; i < 3; i++) gfx::rect(10 + i * 4, y + 5 + (startedIn(6, y, 20, h) ? 2 : 0), 3, 3, i < level ? pal::ink : pal::grey);
 	const int from = step / bar() * bar();
 	if (track != T_DRUMS) {
 		// With a key set, chords come from the key, so major or minor picks itself.
-		static const char* names[] = {"1 NOTE", "MAJOR", "MINOR", "7TH"};
+		static const char* names[] = {"NOTE", "MAJOR", "MINOR", "7TH"};
 		if (proj.scale && stamp == Stamp::Minor) stamp = Stamp::Seventh;
 		bool chord = stamp != Stamp::Note;
-		if (button(42, y, 44, h, chord ? pal::violet : pal::paper, proj.scale && stamp == Stamp::Major ? "CHORD" : names[int(stamp)], -1, chord ? Selected : Normal))
+		if (button(29, y, 34, h, chord ? pal::violet : pal::paper, proj.scale && stamp == Stamp::Major ? "CHORD" : names[int(stamp)], -1, chord ? Selected : Normal))
 			stamp = Stamp((int(stamp) + 1) % int(Stamp::Count));
 		char b[12] = "KEY";
-		if (proj.scale) snprintf(b, sizeof b, "KEY: %s", noteLetter(proj.root));
-		if (button(88, y, 48, h, proj.scale ? pal::lemon : pal::paper, b)) openMenu(Page::Key);
+		if (proj.scale) snprintf(b, sizeof b, "KEY %s", noteLetter(proj.root));
+		if (button(66, y, 40, h, proj.scale ? pal::lemon : pal::paper, b)) openMenu(Page::Key);
 	} else if (button(42, y, 44, h, pal::paper, "FILL")) { // every 4th step, then every 2nd, then all of them
 		const uint8_t* row = pat().drums[drumRow] + from;
 		int hits = 0;
@@ -315,7 +329,7 @@ void App::drawTools() {
 		for (int s = 0; s < barLen; s++) pat().drums[drumRow][from + s] = s % every ? LEVEL_OFF : level;
 	}
 	// clears what you are looking at: one drum row, or one track, in this bar
-	if (button(track == T_DRUMS ? 88 : 138, y, 35, h, pal::paper, "CLEAR")) {
+	if (button(drums ? 88 : 109, y, drums ? 35 : 33, h, pal::paper, "CLEAR")) {
 		editPattern();
 		if (track == T_DRUMS) memset(pat().drums[drumRow] + from, 0, barLen);
 		else
@@ -323,7 +337,8 @@ void App::drawTools() {
 				if (roll().notes[i].start >= from && roll().notes[i].start < from + barLen) roll().removeAt(i--);
 	}
 
-	if (button(track == T_DRUMS ? 125 : 175, y, 31, h, pal::mint, "GEN")) { openGenerator(); return; }
+	if (button(drums ? 125 : 145, y, drums ? 31 : 23, h, pal::mint, "GEN")) { openGenerator(); return; }
+	if (!drums && button(171, y, 34, h, sliding ? pal::aqua : pal::paper, "SLIDE", -1, sliding ? Selected : Normal)) toggleSlide();
 
 	// bars of this pattern: tap to turn the page
 	const int bars = pat().bars;
@@ -514,20 +529,43 @@ void App::drawMixer() {
 		int v;
 		const bool on = proj.audible(t), sel = t == track;
 		const Color color = on ? TRACK_COLOR[t] : pal::mist;
-		if (sel) gfx::rect(x, 35, w, 182, pal::mist);
-		if (t) gfx::rect(x, 40, 1, 172, pal::lilac);
+		if (sel) gfx::rect(x, 35, w, 158, pal::mist);
+		if (t) gfx::rect(x, 40, 1, 152, pal::lilac);
 		char name[16];
 		snprintf(name, sizeof name, "%s", trackName(t));
 		if (int((w - 7) / 6) < int(strlen(name))) name[(w - 7) / 6] = 0;
 		if (button(x + 3, 38, w - 5, 15, color, name, -1, sel ? Selected : Normal)) selectTrack(t);
 		// pan: a small balance slider with its centre marked
-		if (slider(x + 8, 61, w - 15, c.pan, PARAM_MAX, pal::mist, &v, PAN_CENTRE)) { c.pan = v; editedHead(); selectTrack(t); }
-		gfx::rect(x + 8 + (w - 15) / 2, 72, 1, 3, pal::inkSoft);
-		if (fader(x + 1, 85, w - 1, 82, c.volume, PARAM_MAX, color, meter[t], &v, 8)) { c.volume = v; editedHead(); selectTrack(t); }
-		if (button(x + 4, 178, w - 7, 15, c.mute ? pal::coral : pal::paper, w > 45 ? "MUTE" : "M", -1, c.mute ? Selected : Normal)) { c.mute ^= 1; editedHead(); }
-		if (button(x + 4, 197, w - 7, 15, c.solo ? pal::lemon : pal::paper, w > 45 ? "SOLO" : "S", -1, c.solo ? Selected : Normal)) { c.solo ^= 1; editedHead(); }
+		if (slider(x + 8, 59, w - 15, c.pan, PARAM_MAX, pal::mist, &v, PAN_CENTRE)) { c.pan = v; editedHead(); selectTrack(t); }
+		gfx::rect(x + 8 + (w - 15) / 2, 69, 1, 2, pal::inkSoft);
+		// echo: how much of this track goes to it
+		if (slider(x + 8, 76, w - 15, c.echo, PARAM_MAX, pal::aqua, &v, 0)) { c.echo = v; editedHead(); selectTrack(t); }
+		if (fader(x + 1, 97, w - 1, 70, c.volume, PARAM_MAX, color, meter[t], &v, 8)) { c.volume = v; editedHead(); selectTrack(t); }
+		const int half = (w - 6) / 2;
+		const bool words = half >= 26;
+		if (button(x + 3, 177, half, 14, c.mute ? pal::coral : pal::paper, words ? "MUTE" : "M", -1, c.mute ? Selected : Normal)) { c.mute ^= 1; editedHead(); }
+		if (button(x + 4 + half, 177, half, 14, c.solo ? pal::lemon : pal::paper, words ? "SOLO" : "S", -1, c.solo ? Selected : Normal)) { c.solo ^= 1; editedHead(); }
 	}
 	if (more && button(x + 5, 38, 18, 15, pal::paper, "+")) { adding = true; openMenu(Page::Instruments); }
+	if (more) { // room for names
+		text(x + 3, 60, "PAN", pal::inkSoft);
+		text(x + 3, 77, "ECHO", pal::inkSoft);
+	}
+	// the one echo all tracks share
+	gfx::rect(6, 194, 308, 1, pal::lilac);
+	static const char* const times[ECHO_STEPS] = {"1/16", "1/8", "3/16", "1/4"};
+	int v;
+	bool used = false;
+	for (int t = 0; t < n; t++) used |= proj.mix[t].echo != 0;
+	text(12, 202, "ECHO", used ? pal::ink : pal::grey);
+	if (button(42, 197, 64, 16, pal::aqua, nullptr)) { proj.echoTime = proj.echoTime % ECHO_STEPS + 1; editedHead(); }
+	char b[16];
+	snprintf(b, sizeof b, "EVERY %s", times[proj.echoTime - 1]);
+	textC(74, 202 + (startedIn(42, 197, 64, 16) ? 2 : 0), b, pal::ink);
+	text(116, 202, "FADES", used ? pal::ink : pal::grey);
+	text(150, 202, "FAST", pal::inkSoft);
+	if (slider(184, 201, 90, proj.echoFade, PARAM_MAX, pal::aqua, &v, 4)) { proj.echoFade = v; editedHead(); }
+	text(286, 202, "SLOW", pal::inkSoft);
 }
 
 // ---------------------------------------------------------------- song arrangement
@@ -709,6 +747,8 @@ void App::studioKeys(uint32_t down, uint32_t rep, uint32_t heldKeys) {
 			Channel& c = proj.mix[track];
 			int v = c.volume - dy;
 			if (dy && v >= 0 && v <= PARAM_MAX) { c.volume = v; editedHead(); }
+			const int send = c.echo + (rep & key::PadUp ? 1 : 0) - (rep & key::PadDown ? 1 : 0);
+			if (send != c.echo && send >= 0 && send <= PARAM_MAX) { c.echo = send; editedHead(); }
 			if (down & key::A) { c.mute ^= 1; editedHead(); }
 			if (dx) selectTrack((track + dx + proj.tracks()) % proj.tracks());
 		}

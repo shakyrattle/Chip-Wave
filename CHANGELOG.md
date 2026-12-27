@@ -3,6 +3,19 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.13
+
+- **Echo in the mixer:** a blue slider sends any track to an echo that bounces from side to side. Pick how far apart the
+  echoes are, always in time with the song, and how slowly they fade.
+- **Notes that slide into each other:** SLIDE under the piano roll bends a note in from the one before. In JAM, turn on SLIDE
+  and drag across the keys.
+- **JAM learns how you play:** recorded notes land where you meant them, even when you are always a little early or late,
+  and pads and keys sound sooner after you touch them.
+- **Press low for loud, high for soft:** where you touch a pad or key sets its loudness. With the buttons, hold the Circle
+  Pad up or down.
+- **The demo songs show it off:** five of the six now have echoes and slides.
+- Songs from every earlier version still open. Songs saved with 0.13 need 0.13 or newer.
+
 ## 0.12
 
 - **Play live in the new JAM tab:** drum pads for the drums and a piano for everything else, by touch or with the buttons.

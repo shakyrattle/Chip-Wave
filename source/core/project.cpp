@@ -55,7 +55,7 @@ bool Pattern::empty() const {
 }
 void Pattern::clear(int newBars) {
 	uint8_t keep = bar;
-	memset(this, 0, sizeof *this);
+	memset(static_cast<void*>(this), 0, sizeof *this);
 	bar = keep;
 	bars = newBars;
 }
@@ -163,7 +163,7 @@ void Project::deletePattern(int d) {
 void Project::addSynth(int preset) {
 	if (synths >= SYNTHS) return;
 	synth[synths] = PRESET[preset].sound;
-	mix[1 + synths] = {8, PAN_CENTRE, 0, 0};
+	mix[1 + synths] = {8, PAN_CENTRE, 0, 0, 0};
 	for (auto& p : patterns) p.synth[synths].count = 0;
 	synths++;
 }
@@ -233,12 +233,12 @@ int noteOctave(int note) { return note / 12 - 1; }
 
 // ---------------------------------------------------------------- file format
 // 0 "CWPJ"  4 u16 version  6 u16 header size (16)  8 u32 payload size  12 u32 payload CRC-32
-// Version 5 payload, one byte per field (n = synths):
-//   name[20], artist[20], bpm, meter, swing, swingWide, root, scale, fold, n, patternCount, songLen, song[songLen],
-//   12 x {tone, decay, volume, mute}, n x {kind, wave, attack, release, pluck, vibrato}, (1 + n) x {volume, pan, mute, solo},
-//   per pattern: bars, 12 x steps drum levels, n x {count, count x {start, pitch, len, level}}
-// Version 4 had no artist. Version 3 had only the first 8 drums. Version 2 also had no meter..n (4/4, straight, no key, n = 3) and no kind or vibrato.
-static constexpr uint16_t FILE_VERSION = 5;
+// Version 6 payload, one byte per field (n = synths):
+//   name[20], artist[20], bpm, meter, swing, swingWide, root, scale, fold, echoTime, echoFade, n, patternCount, songLen, song[songLen],
+//   12 x {tone, decay, volume, mute}, n x {kind, wave, attack, release, pluck, vibrato}, (1 + n) x {volume, pan, mute, solo, echo},
+//   per pattern: bars, 12 x steps drum levels, n x {count, count x {start, pitch, len, level + 4 if it slides}}
+// Version 5 had no echo and no slides. Version 4 had no artist. Version 3 had only the first 8 drums. Version 2 also had no meter..n (4/4, straight, no key, n = 3) and no kind or vibrato.
+static constexpr uint16_t FILE_VERSION = 6;
 static constexpr uint32_t HEADER = 16;
 
 static uint32_t crc32(const uint8_t* p, size_t n) {
@@ -270,7 +270,7 @@ size_t projectEncode(const Project& pr, uint8_t* out) {
 		memcpy(p, s, strnlen(s, NAME_LEN));
 		p += NAME_LEN;
 	}
-	for (uint8_t v : {pr.bpm, pr.meter, pr.swing, pr.swingWide, pr.root, pr.scale, pr.fold, pr.synths}) *p++ = v;
+	for (uint8_t v : {pr.bpm, pr.meter, pr.swing, pr.swingWide, pr.root, pr.scale, pr.fold, pr.echoTime, pr.echoFade, pr.synths}) *p++ = v;
 	*p++ = pr.patternCount;
 	*p++ = pr.songLen;
 	bytes(pr.song, pr.songLen);
@@ -284,7 +284,10 @@ size_t projectEncode(const Project& pr, uint8_t* out) {
 		for (int t = 0; t < pr.synths; t++) {
 			const NoteList& s = pat.synth[t];
 			*p++ = s.count;
-			bytes(s.notes, s.count * sizeof(Note));
+			for (int k = 0; k < s.count; k++) {
+				const Note& n = s.notes[k];
+				for (int v : {int(n.start), int(n.pitch), int(n.len), n.level | n.slide << 2}) *p++ = uint8_t(v);
+			}
 		}
 	}
 	uint32_t payload = p - out - HEADER;
@@ -295,7 +298,7 @@ size_t projectEncode(const Project& pr, uint8_t* out) {
 	put32(out + 12, crc32(out + HEADER, payload));
 	return HEADER + payload;
 }
-static_assert(sizeof(Note) == 4 && sizeof(DrumSound) == 4 && sizeof(SynthSound) == 6 && sizeof(Channel) == 4);
+static_assert(sizeof(Note) == 4 && sizeof(DrumSound) == 4 && sizeof(SynthSound) == 6 && sizeof(Channel) == 5);
 
 namespace {
 struct Reader { // refuses to run past the end, and remembers any value that was out of range
@@ -355,7 +358,7 @@ static void readV1(Reader& r, Project& o) {
 	while (o.patternCount > 1 && o.patterns[o.patternCount - 1].empty()) o.patternCount--;
 }
 
-static void readV2to5(Reader& r, Project& o, int version) {
+static void readV2to6(Reader& r, Project& o, int version) {
 	const bool v3 = version >= 3;
 	const int drums = version >= 4 ? DRUMS : 8;
 	char name[NAME_LEN + 1];
@@ -367,6 +370,7 @@ static void readV2to5(Reader& r, Project& o, int version) {
 		o.meter = r.take(0, METERS - 1);
 		o.swing = r.take(0, 10); o.swingWide = r.take(0, 1);
 		o.root = r.take(0, 11); o.scale = r.take(0, SCALES - 1); o.fold = r.take(0, 1);
+		if (version >= 6) { o.echoTime = r.take(1, ECHO_STEPS); o.echoFade = r.take(0, 10); }
 		o.synths = r.take(1, SYNTHS);
 	}
 	o.patternCount = r.take(1, MAX_PATTERNS);
@@ -387,6 +391,7 @@ static void readV2to5(Reader& r, Project& o, int version) {
 	for (int i = 0; i < o.tracks(); i++) {
 		Channel& c = o.mix[i];
 		c.volume = r.take(0, 10); c.pan = r.take(0, 10); c.mute = r.take(0, 1); c.solo = r.take(0, 1);
+		c.echo = version >= 6 ? r.take(0, 10) : 0;
 	}
 	for (auto& p : o.patterns) p.bar = o.barSteps();
 	for (int i = 0; i < o.patternCount && r.ok; i++) {
@@ -402,7 +407,10 @@ static void readV2to5(Reader& r, Project& o, int version) {
 				x.start = r.take(0, p.steps() - 1);
 				x.pitch = r.take(NOTE_MIN, NOTE_MAX);
 				x.len = r.take(1, p.steps() - x.start);
-				x.level = r.take(LEVEL_SOFT, LEVEL_LOUD);
+				const uint8_t how = r.take(LEVEL_SOFT, version >= 6 ? 4 | LEVEL_LOUD : LEVEL_LOUD);
+				if (!(how & 3)) r.ok = false;
+				x.level = how & 3;
+				x.slide = how >> 2;
 			}
 		}
 	}
@@ -416,7 +424,7 @@ FileResult projectDecode(const uint8_t* d, size_t size, Project& out) {
 	    get(d + 12, 4) != crc32(d + HEADER, size - HEADER))
 		return FileResult::Corrupt;
 	Reader r{d + HEADER, d + size};
-	version == 1 ? readV1(r, out) : readV2to5(r, out, version);
+	version == 1 ? readV1(r, out) : readV2to6(r, out, version);
 	return r.ok && r.p == r.end ? FileResult::Ok : FileResult::Corrupt;
 }
 
@@ -428,7 +436,9 @@ void projectNew(Project& p, const char* name) {
 	p.patternCount = 1;
 	for (auto& pat : p.patterns) { pat.bars = 1; pat.bar = BAR; }
 	memcpy(p.drum, DRUM_DEFAULT, sizeof p.drum);
-	p.mix[T_DRUMS] = {8, PAN_CENTRE, 0, 0};
+	p.echoTime = 3;
+	p.echoFade = 4;
+	p.mix[T_DRUMS] = {8, PAN_CENTRE, 0, 0, 0};
 	for (int i = 0; i < 3; i++) p.addSynth(i); // lead, chords, bass
 	p.mix[T_CHORDS].volume = 7;
 }
@@ -471,7 +481,17 @@ static void bass(Pattern& p, int t, const uint8_t (&root)[4], const char* rhythm
 static void band(Project& p, const uint8_t (&kinds)[6], const uint8_t (&mix)[7][2]) {
 	while (p.synths < 6) p.addSynth(0);
 	for (int i = 0; i < 6; i++) p.synth[i] = PRESET[kinds[i]].sound;
-	for (int i = 0; i < 7; i++) p.mix[i] = {mix[i][0], mix[i][1], 0, 0};
+	for (int i = 0; i < 7; i++) p.mix[i] = {mix[i][0], mix[i][1], 0, 0, 0};
+}
+// The notes starting at these steps slide in; the echo's length in steps, its fade, and how much each track sends.
+static void slides(Pattern& p, int t, std::initializer_list<int> at) {
+	for (int i = 0; i < p.synth[t].count; i++)
+		for (int s : at) if (p.synth[t].notes[i].start == s) p.synth[t].notes[i].slide = 1;
+}
+static void echo(Project& p, int time, int fade, const uint8_t (&send)[7]) {
+	p.echoTime = uint8_t(time);
+	p.echoFade = uint8_t(fade);
+	for (int i = 0; i < 7; i++) p.mix[i].echo = send[i];
 }
 template <size_t N> static void order(Project& p, const uint8_t (&o)[N]) { memcpy(p.song, o, N); p.songLen = N; }
 
@@ -554,8 +574,9 @@ static void aquarium(Project& p) {
 	p.addSynth(4);  // keys, bossa chords
 	p.synth[1].attack = 5;
 	p.synth[3].release = 5;
-	static const Channel mix[7] = {{6, 5, 0, 0}, {7, 5, 0, 0}, {6, 5, 0, 0}, {6, 5, 0, 0}, {6, 3, 0, 0}, {6, 8, 0, 0}, {6, 6, 0, 0}};
+	static const Channel mix[7] = {{6, 5, 0, 0, 0}, {7, 5, 0, 0, 0}, {6, 5, 0, 0, 0}, {6, 5, 0, 0, 0}, {6, 3, 0, 0, 0}, {6, 8, 0, 0, 0}, {6, 6, 0, 0, 0}};
 	memcpy(p.mix, mix, sizeof mix);
+	echo(p, 3, 5, {0, 4, 0, 0, 2, 6, 0});
 	p.drum[SHAKER].volume = 5;
 	p.drum[RIM].volume = 5;
 	p.drum[HAT].volume = 5;
@@ -615,6 +636,7 @@ static void aquarium(Project& p) {
 		if (i == GROOVE) continue;
 		beat(g, CLAP, "............o...");
 		for (const Tune& n : tune[k]) if (n.len) g.synth[0].add({n.start, n.pitch, n.len, LEVEL_MID});
+		k ? slides(g, 0, {16, 35, 48}) : slides(g, 0, {6, 38, 48});
 	}
 	static const uint8_t order[] = {INTRO, GROOVE, SKY, WATER, SKY, DRIFT, WATER, SKY, INTRO};
 	memcpy(p.song, order, sizeof order);
@@ -628,6 +650,7 @@ static void garden(Project& p) {
 	p.scale = p.fold = 1;
 	band(p, {9, 8, 12, 3, 6, 14}, {{6, 5}, {7, 5}, {7, 5}, {5, 5}, {6, 3}, {5, 7}, {5, 7}});
 	p.synth[0].release = 9;
+	echo(p, 4, 5, {0, 5, 0, 0, 2, 2, 5});
 	p.drum[HAT].volume = p.drum[SHAKER].volume = p.drum[RIM].volume = 4;
 	p.drum[ZAP] = {9, 1, 4, 0};
 	static const Chords a = {{61, 64, 66, 69}, {61, 62, 66, 69}, {59, 62, 66, 69}, {59, 62, 64, 69}};
@@ -645,7 +668,8 @@ static void garden(Project& p) {
 		beat(g, ZAP, "......o.....................o...");
 		beat(g, SHAKER, "o...o...o...o...");
 		if (i) arp(g, 5, c, "...4.....6....5.", 3, 12);
-		if (i >= 2) comp(g, 4, c, "o...............", 15, 2, 12);
+		if (i >= 2) comp(g, 4, c, "o...............", 16, 2, 12);
+		slides(g, 4, {16, 32, 48}); // the strings lean from chord to chord
 		if (i == 0 || i == 3) continue;
 		bass(g, 2, low[i - 1], "0.........0..5..", 5);
 		beat(g, KICK, "X.........x.....");
@@ -665,6 +689,7 @@ static void morning(Project& p) {
 	p.scale = p.fold = 1;
 	band(p, {3, 8, 2, 4, 9, 7}, {{6, 5}, {9, 5}, {6, 5}, {6, 5}, {7, 4}, {5, 8}, {6, 5}});
 	p.synth[0].pluck = 5;
+	echo(p, 3, 4, {0, 4, 0, 0, 1, 5, 5});
 	p.drum[OPEN_HAT].volume = p.drum[SHAKER].volume = 5;
 	p.drum[KICK].volume = 7;
 	static const Chords a = {{60, 63, 67, 68}, {58, 62, 65, 70}, {58, 62, 65, 67}, {58, 60, 63, 67}};
@@ -688,6 +713,7 @@ static void morning(Project& p) {
 		beat(g, CLAP, "....x.......x...");
 		if (i == 3) { // the lights go down for a moment; a flute takes over
 			for (const Tune& n : one) if (n.start % 16 < 8) g.synth[5].add({n.start, n.pitch, fit(n.start, n.len + 2), LEVEL_MID});
+			slides(g, 5, {6, 22, 38, 54});
 			for (int s = 48; s < 64; s++) g.drums[SNARE][s] = s < 56 ? (s & 1 ? LEVEL_OFF : LEVEL_SOFT) : LEVEL_MID;
 			continue;
 		}
@@ -696,6 +722,7 @@ static void morning(Project& p) {
 		bass(g, 2, low[i - 1], "0..0..5.0..1..5.");
 		i == 1 ? melody(g, one) : melody(g, two);
 		if (i == 2) for (const Tune& n : two) if (n.len > 3) g.synth[5].add({n.start, uint8_t(n.pitch - 12), n.len, LEVEL_SOFT});
+		if (i == 2) slides(g, 5, {22, 38, 48, 56});
 	}
 	order(p, {0, 1, 2, 1, 2, 3, 1, 2, 0});
 }
@@ -709,6 +736,7 @@ static void rain(Project& p) {
 	p.fold = 1;
 	band(p, {13, 4, 12, 8, 9, 7}, {{6, 5}, {8, 4}, {7, 6}, {5, 5}, {5, 5}, {4, 8}, {6, 5}});
 	p.drum[SHAKER] = {3, 5, 3, 0}; // the rain
+	echo(p, 2, 5, {0, 3, 1, 0, 0, 6, 5});
 	p.drum[HAT].volume = 4;
 	p.drum[SNARE] = {3, 4, 6, 0};
 	static const Chords a = {{62, 65, 69, 70}, {60, 64, 67, 69}, {62, 65, 69, 70}, {60, 64, 65, 69}};
@@ -732,6 +760,7 @@ static void rain(Project& p) {
 		bass(g, 2, low[i == 2], "0......0..5.....", 6);
 		if (i == 1) melody(g, one);
 		if (i == 2) melody(g, two);
+		i == 1 ? slides(g, 0, {4, 20, 36, 52}) : slides(g, 0, {8, 24, 40}); // bent, like a guitar string
 		if (i == 3) for (const Tune& n : one) if (n.start % 8 == 4) g.synth[5].add({n.start, n.pitch, fit(n.start, 6), LEVEL_MID});
 	}
 	order(p, {0, 1, 2, 1, 3, 2, 1, 0});
@@ -745,6 +774,7 @@ static void chase(Project& p) {
 	p.fold = 1;
 	band(p, {0, 11, 2, 10, 3, 9}, {{7, 5}, {7, 5}, {5, 7}, {7, 5}, {5, 3}, {5, 4}, {5, 6}});
 	p.drum[HAT].volume = 5;
+	echo(p, 3, 4, {0, 3, 0, 0, 0, 5, 5});
 	static const Chords a = {{57, 60, 64, 69}, {57, 60, 65, 69}, {55, 59, 62, 67}, {55, 59, 64, 67}};
 	static const Chords b = {{57, 62, 65, 69}, {55, 59, 62, 67}, {55, 60, 64, 67}, {55, 59, 64, 67}};
 	static const uint8_t low[2][4] = {{45, 41, 43, 40}, {38, 43, 48, 40}};
@@ -760,6 +790,7 @@ static void chase(Project& p) {
 		arp(g, 1, c, "0123412301234123", 1, 12);
 		beat(g, HAT, "x.x.x.x.x.x.x.x.");
 		bass(g, 2, low[i == 2], i == 3 ? "0...0...0...0..." : "0.10.10.0.10.101", 1);
+		if (i == 1 || i == 2) slides(g, 2, {13, 29, 45, 61});
 		if (i == 0) { beat(g, KICK, "X...X...X...X..."); continue; }
 		if (i == 3) { // hiding in the vents
 			comp(g, 4, c, "x..x..x...x.....", 2, 3);
@@ -775,6 +806,7 @@ static void chase(Project& p) {
 		g.drums[CRASH][0] = LEVEL_MID;
 		for (int s = 60; s < 64; s++) g.drums[s & 1 ? TOM : SNARE][s] = LEVEL_MID;
 		i == 1 ? melody(g, one) : melody(g, two);
+		i == 1 ? slides(g, 0, {4, 24, 40, 60}) : slides(g, 0, {8, 24, 36, 48});
 	}
 	order(p, {0, 1, 1, 2, 1, 3, 2, 1, 2, 0});
 }

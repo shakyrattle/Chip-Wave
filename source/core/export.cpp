@@ -123,10 +123,21 @@ size_t midiEncode(const Project& p, uint8_t* out) {
 }
 
 // ---------------------------------------------------------------- WAV
-static constexpr int TAIL = SAMPLE_RATE * 3 / 2 / BLOCK; // room for the last notes to ring out
+static int tailBlocks(const Project& p) { // room for the last notes and their echoes to ring out
+	float seconds = 1.5f;
+	bool echo = false;
+	for (int t = 0; t < p.tracks(); t++) echo |= p.mix[t].echo && p.audible(t);
+	if (echo) {
+		const float once = 15.0f / p.bpm * p.echoTime;
+		float loud = 1;
+		for (int i = 0; i < 40 && loud > 0.004f && seconds < 12; i++, seconds += once) loud *= i % 2 ? p.echoFade * 0.085f : 0.35f + p.echoFade * 0.055f;
+		seconds += once;
+	}
+	return int(seconds * SAMPLE_RATE / BLOCK);
+}
 
 uint32_t WavExport::expectedBlocks(const Project& p) {
-	return uint64_t(p.songBars()) * p.barSteps() * SAMPLE_RATE * 15 / p.bpm / BLOCK + TAIL;
+	return uint64_t(p.songBars()) * p.barSteps() * SAMPLE_RATE * 15 / p.bpm / BLOCK + tailBlocks(p);
 }
 bool WavExport::begin(const Project& p) {
 	end();
@@ -137,7 +148,7 @@ bool WavExport::begin(const Project& p) {
 	engine->command({Command::PlaySong, 0, 0});
 	expected = expectedBlocks(p);
 	done = 0;
-	tail = 0;
+	tail = tailBlocks(p);
 	return true;
 }
 void WavExport::end() {
@@ -145,10 +156,10 @@ void WavExport::end() {
 	engine = nullptr;
 }
 bool WavExport::render(int16_t* stereo) {
-	if (!engine || tail >= TAIL) return false;
+	if (!engine || tail <= 0) return false;
 	engine->render(stereo, info);
 	done++;
-	if (info.state != Play::Playing) tail++;
+	if (info.state != Play::Playing) tail--;
 	return true;
 }
 void WavExport::header(uint32_t blocks, uint8_t (&o)[HEADER]) {

@@ -178,13 +178,13 @@ const char* App::hint(char* b, int size) {
 	}
 	int turn = ticks / 420;
 	switch (tab) {
-	case Tab::Mixer: return turn % 2 ? "D-PAD PICKS A TRACK AND SETS ITS VOLUME." : "THE TOP SLIDERS PAN FROM LEFT TO RIGHT.";
+	case Tab::Mixer: return turn % 3 == 2 ? "D-PAD PICKS A TRACK AND SETS ITS VOLUME." : turn % 3 ? "THE TOP SLIDERS PAN FROM LEFT TO RIGHT." : "THE BLUE SLIDERS SEND A TRACK TO THE ECHO!";
 	case Tab::Song: return turn % 2 ? "HOLD A PART, THEN DRAG IT TO MOVE IT." : "LINE UP PATTERNS TO BUILD A WHOLE SONG!";
 	case Tab::Sound: return track == T_DRUMS ? "TONE CHANGES THE PITCH, DECAY THE LENGTH." : turn % 3 == 2 ? "OCTAVE MOVES THE NOTES YOU ALREADY HAVE." : turn % 2 ? "MORE PLUCK MAKES NOTES SHORT AND BOUNCY." : "LONG ATTACK AND RELEASE SOUND DREAMY.";
 	case Tab::Jam: {
 		if (recording) return now.lead || jamWait ? "HERE WE GO! COME IN ON THE NEXT BAR." : turn % 2 ? "KEEP GOING! EVERY ROUND ADDS MORE." : "OOPS? UNDO TAKES BACK THE LAST ROUND.";
-		static const char* drumTips[] = {"PLAY THE PADS, OR USE ALL THE BUTTONS!", "START RECORDS. SELECT GOES BACK TO EDIT.", "SNAP MOVES YOUR HITS ONTO THE BEAT."};
-		static const char* keyTips[] = {"SLIDE ALONG THE KEYS TO PLAY THEM ALL.", "START RECORDS. SELECT GOES BACK TO EDIT.", "HOLD SEVERAL BUTTONS TO PLAY A CHORD.", "SET A KEY AND NO NOTE CAN SOUND WRONG!"};
+		static const char* drumTips[] = {"PLAY THE PADS, OR USE ALL THE BUTTONS!", "START RECORDS. SELECT GOES BACK TO EDIT.", "HIT A PAD LOW FOR LOUD, HIGH FOR SOFT."};
+		static const char* keyTips[] = {"PRESS A KEY LOW FOR LOUD, HIGH FOR SOFT.", "START RECORDS. SELECT GOES BACK TO EDIT.", "TURN ON SLIDE, THEN DRAG ACROSS THE KEYS.", "SET A KEY AND NO NOTE CAN SOUND WRONG!"};
 		return track == T_DRUMS ? drumTips[turn % 3] : keyTips[turn % 4];
 	}
 	case Tab::Edit: break;
@@ -196,6 +196,6 @@ const char* App::hint(char* b, int size) {
 		return tips[turn % 4];
 	}
 	static const char* tips[] = {"TAP TO ADD A NOTE, DRAG SIDEWAYS TO STRETCH IT.", "TAP A NOTE TO REMOVE IT, DRAG IT TO MOVE IT.",
-		"TAP KEY TO SHOW ONLY NOTES THAT FIT TOGETHER.", "NEED AN IDEA? TAP GEN AND I'LL HELP!", "HOLD A AND USE THE D-PAD TO SHAPE A NOTE."};
-	return tips[turn % 5];
+		"TAP KEY TO SHOW ONLY NOTES THAT FIT TOGETHER.", "NEED AN IDEA? TAP GEN AND I'LL HELP!", "HOLD A AND USE THE D-PAD TO SHAPE A NOTE.", "SLIDE BENDS A NOTE IN FROM THE ONE BEFORE."};
+	return tips[turn % 6];
 }

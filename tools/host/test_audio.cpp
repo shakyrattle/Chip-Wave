@@ -13,6 +13,7 @@ static bool firmware = true;
 static std::mutex mx; static std::deque<ndspWaveBuf*> q; static std::vector<s16> played;
 static const void* flushed; static u32 flushedBytes;
 static std::atomic<int> underruns{0}, unflushed{0}; static std::atomic<bool> on{false};
+static std::atomic<u32> samplePos{0}; u32 ndspChnGetSamplePos(int) { return samplePos; }
 static void (*cb)(void*); static std::thread dsp;
 Result ndspInit() {
 	if (!firmware) return -1;
@@ -24,7 +25,7 @@ Result ndspInit() {
 			std::lock_guard g(mx); pos += 160 * 22050 / 32728.5;
 			while (!q.empty() && pos >= q[0]->nsamples) { pos -= q[0]->nsamples; q[0]->status = NDSP_WBUF_DONE; q.pop_front(); if (!q.empty()) q[0]->status = NDSP_WBUF_PLAYING; }
 			if (q.empty()) { pos = 0; if (begun) underruns++; } else begun = true;
-			if (cb) cb(nullptr);
+			samplePos = u32(pos); if (cb) cb(nullptr);
 		}
 	});
 	return 0;
@@ -47,14 +48,15 @@ int main() {
 	audio::publishAll(p); audio::send({Command::PlaySong}); audio::poll(b); audio::shutdown(); // all harmless
 	firmware = true; CHECK(audio::init()); CHECK(audio::ok());
 	audio::publishAll(p); audio::send({Command::PlayPattern, 1});
-	int changes = 0, last = 0; auto start = steady_clock::now();
+	bool within = true, moving = false; int changes = 0, last = 0; auto start = steady_clock::now();
 	for (int f = 0; steady_clock::now() - start < seconds(6); f++) {
 		p.patterns[1].drums[HAT][f % 64] ^= 1; audio::publishPattern(1, p.patterns[1]); // constant edits
 		if (f % 10 == 0) audio::publishAll(p); // and whole-project copies
 		std::this_thread::sleep_for(milliseconds(f % 60 == 59 ? 250 : 16)); // with regular UI stalls
-		audio::poll(b); if (b.step != last) { changes++; last = b.step; }
+		if (f % 40 == 0) audio::quick(f % 80); // JAM opens and closes
+		audio::poll(b); within &= b.played <= BLOCK; moving |= b.played > 0 && b.played < BLOCK; if (b.step != last) { changes++; last = b.step; }
 	}
-	CHECK(b.state == Play::Playing); CHECK(changes > 25);
+	CHECK(b.state == Play::Playing); CHECK(changes > 25); CHECK(within && moving);
 	CHECK(underruns == 0); CHECK(unflushed == 0);
 	int peak = 0; for (s16 v : played) peak = abs(v) > peak ? abs(v) : peak; CHECK(peak > 8000);
 	audio::shutdown(); CHECK(!audio::ok());

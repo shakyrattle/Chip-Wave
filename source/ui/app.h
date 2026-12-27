@@ -126,17 +126,20 @@ private:
 	void drawUpdateBottom();
 	bool writeSettings();
 	// --- jam.cpp: playing and recording live
-	struct Finger { bool on; uint8_t what; int start; };          // start: in steps, or -1 when not recorded
-	struct Take { int start, len; uint8_t what, level; bool drum; }; // played, but not in the pattern yet
+	struct Finger { bool on; uint8_t what, level; bool slide; int start; };          // start: in steps, or -1 when not recorded
+	struct Take { int start, len; uint8_t what, level; bool slide, drum; }; // played, but not in the pattern yet
 	float jamTime();
-	int jamSnap(float t, int grid);
+	int jamPlace(float t, int what);
+	void jamLearn(float t);
+	void jamTouch();
+	void followTake();
 	void jamRecord();
 	void jamStop();
 	void jamSettle();
 	void jamForget();
 	void jamWrite(const Take& t);
 	void jamKeep(Finger& f);
-	void jamDown(Finger& f, int what);
+	void jamDown(Finger& f, int what, int loud, bool slide);
 	void jamUp(Finger& f);
 	void updateJam();
 	void jamPiano(int (&white)[10], int (&black)[10]);
@@ -220,6 +223,7 @@ private:
 	void addPattern(bool copy);
 	void addBar();
 	void setLevel(int l);
+	void toggleSlide();
 	void clampView();
 	void frameNotes();
 	void setBpm(int bpm);
@@ -270,6 +274,7 @@ private:
 	int moved = 0, movedRoot = 0; // the transpose page: semitones so far, and the root it opened with
 	uint32_t jumped = 0;
 	bool meterBase = false;   // `spare` holds the patterns from before the first meter change
+	bool sliding = false; // new notes slide in from the one before
 	int level = LEVEL_MID, lastLen = 2;
 	Stamp stamp = Stamp::Note;
 	bool songMode = false, metronome = false;
@@ -335,7 +340,13 @@ private:
 	Finger fingers[1 + DRUMS] = {}; // the touch screen, then the buttons
 	Take takes[TAKES];
 	int takeCount = 0;
-	bool recording = false, jamClick = true;
+	bool recording = false, jamClick = true, jamSlide = false, jamQuick = false;
+	float jamFeel = 10;               // how early this player taps, in ms
+	static constexpr int HITS = 16;
+	struct { float at, perMs; } hits[HITS] = {}; // the latest, by their place in a pair of steps
+	int hitCount = 0;
+	float jamMiss = 0, jamLastAt = 0; // how early the last note was, and when, in steps
+	int jamLastLine = -1, jamLastWhat = -1;
 	int jamGrid = 0;                // 16ths, 8ths, quarters
 	int jamWait = 0, jamLoops = 0, jamSeen = 0, jamPass = -1, jamTaken = 0;
 
