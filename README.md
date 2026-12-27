@@ -3,9 +3,9 @@
 A pocket chiptune studio for Nintendo 3DS and New Nintendo 3DS, by **Shaky Rattle Team**.
 Step sequencer, piano roll, mixer and song arranger, with every sound synthesised live.
 
-| Studio | Mixer | Title | Music player | A song from a friend |
-|---|---|---|---|---|
-| ![Piano roll](docs/screenshot.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
+| Studio | Playing live | Mixer | Title | Music player | A song from a friend |
+|---|---|---|---|---|---|
+| ![Piano roll](docs/screenshot.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
 
 (Pictures rendered by the desktop harness.)
 
@@ -29,6 +29,8 @@ Your guide is **Blip**, the little chip who shares tips on the top screen.
 - **Updates:** new versions arrive over Wi-Fi, by rocket.
 - **Artist name:** Blip asks for yours on first launch. It signs new projects and shows in the music player. Change it in
   SETTINGS, or for one project under ARTIST in the project menu.
+- **Play it live:** the JAM tab has drum pads and a piano. Press REC, wait for the count-in and play while the pattern
+  loops. Every round adds more, notes snap to the beat, and undo takes back one round.
 - **Mixer:** a channel strip per track with fader, level meter, pan, mute and solo. **Undo and redo:** the last 24 edits.
 - **Autosave:** unsaved work is backed up a moment after you stop editing. If the battery dies or the app closes, Blip has
   your song at the next start. Your saved files are only changed when you save.
@@ -103,6 +105,9 @@ In the mixer, D-Pad left/right picks a track, up/down sets its volume and A mute
 | A + D-Pad | Stretch or move a note | | Circle Pad up/down | Scroll the piano roll |
 | D-Pad | Move cursor | | Circle Pad left/right | Tempo |
 | L / R | Change track | | ZL / ZR (New 3DS) | Change tab |
+
+In the JAM tab every button is a drum pad or a piano key, except START, which records, and SELECT, which goes back to EDIT.
+ZL and ZR change the octave of the piano.
 
 Everything also works by touch. Drums: tap steps, or drag along a row to paint. Piano roll: tap empty
 space to add a note and drag sideways to stretch it, drag a note to move it, drag its right end to

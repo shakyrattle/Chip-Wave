@@ -11,8 +11,8 @@ build shots_bin -DCHIPWAVE_ROOT='"sd"' -DFIXTURES="\"$SRC/tools/host/fixtures\""
 build test_audio -Itools/host/fake3ds tools/host/test_audio.cpp source/platform/audio.cpp source/core/*.cpp & C=$!
 build test_updater -Itools/host/fakenet tools/host/test_updater.cpp source/platform/updater.cpp source/platform/storage.cpp source/core/*.cpp -lcurl & D=$!
 wait $A; wait $B; wait $C; wait $D
-rm -rf "$OUT"/run-ui "$OUT"/run-ui2 "$OUT"/run-ui3 "$OUT"/run-[1-4] "$OUT"/run-up1 "$OUT"/run-up2 "$OUT"/*.log "$OUT"/shots/*.png # simulated SD cards from a previous run
-mkdir -p "$OUT/run-ui" "$OUT/run-ui2" "$OUT/run-ui3" "$OUT/shots"
+rm -rf "$OUT"/run-ui "$OUT"/run-ui2 "$OUT"/run-ui3 "$OUT"/run-ui4 "$OUT"/run-[1-4] "$OUT"/run-up1 "$OUT"/run-up2 "$OUT"/*.log "$OUT"/shots/*.png # simulated SD cards from a previous run
+mkdir -p "$OUT/run-ui" "$OUT/run-ui2" "$OUT/run-ui3" "$OUT/run-ui4" "$OUT/shots"
 PIDS=""
 "$OUT/test_core" "$OUT" > "$OUT/1-core.log" 2>&1 & PIDS="$PIDS $!"
 "$OUT/test_core" "$OUT" --sharing > "$OUT/1-sharing.log" 2>&1 & PIDS="$PIDS $!"
@@ -27,6 +27,7 @@ mkdir -p "$OUT/run-up1" "$OUT/run-up2"
 (cd "$OUT/run-ui" && ../shots_bin ../shots > ../4-ui.log 2>&1) & PIDS="$PIDS $!"
 (cd "$OUT/run-ui2" && ../shots_bin ../shots --part2 > ../4-ui2.log 2>&1) & PIDS="$PIDS $!"
 (cd "$OUT/run-ui3" && ../shots_bin ../shots --part3 > ../4-ui3.log 2>&1) & PIDS="$PIDS $!"
+(cd "$OUT/run-ui4" && ../shots_bin ../shots --part4 > ../4-ui4.log 2>&1) & PIDS="$PIDS $!"
 for s in 1 2 3 4; do
 	mkdir -p "$OUT/run-$s"
 	(cd "$OUT/run-$s" && ../shots_bin --monkey $s 15000 > ../5-monkey$s.log 2>&1) & PIDS="$PIDS $!"

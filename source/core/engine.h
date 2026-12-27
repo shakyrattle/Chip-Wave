@@ -20,6 +20,9 @@ struct Command {
 		SetMetronome,
 		HitDrum,     // a = drum, b = level
 		HitNote,     // a = synth, b = pitch, c = level
+		CountIn,     // a = pattern; one bar of clicks, then it plays
+		HoldNote,    // a = synth, b = pitch, c = level; sounds until LetGo
+		LetGo,       // a = synth, b = pitch
 		Blip,        // a = pitch; menu sound
 	} type;
 	uint8_t a = 0, b = 0, c = 0;
@@ -29,7 +32,8 @@ struct Command {
 struct BlockInfo {
 	Play state = Play::Stopped;
 	bool song = false;
-	uint8_t step = 0;
+	uint8_t step = 0, phase = 0;  // phase: how far into the step, in 256ths
+	uint8_t lead = 0;             // steps of the count-in still to come, this one included
 	uint8_t pattern = 0, queued = 0;
 	uint8_t slot = 0;             // position in the song
 	uint8_t finished = 0;         // increments when a non-looping song ends
@@ -59,7 +63,7 @@ private:
 		int age; // samples since the hit, for the clap's flutter
 	};
 	struct SynthVoice {
-		bool active, attacking;
+		bool active, attacking, live; // live: held by a finger
 		uint8_t track;
 		uint16_t lfsr;
 		uint32_t phase, inc, base, born; // inc = base plus vibrato
@@ -68,7 +72,7 @@ private:
 	};
 
 	void hitDrum(int d, int level);
-	void hitNote(int synth, int pitch, int level, int gate);
+	void hitNote(int synth, int pitch, int level, int gate, bool live = false);
 	void nextStep();
 	float drum(int d);
 	float tone(SynthVoice& v);
@@ -79,7 +83,7 @@ private:
 	Play state = Play::Stopped;
 	bool songMode = false, loopSong = true, metronome = false;
 	uint8_t pattern = 0, queued = 0, slot = 0, finished = 0;
-	uint8_t step = 0, upcoming = 0;
+	uint8_t step = 0, upcoming = 0, lead = 0, leadLeft = 0;
 	uint32_t clock = 0, stepLen = 1; // integer step clock, see render()
 	uint32_t births = 0;
 	uint8_t drumHits[DRUMS] = {}, trackHits[TRACKS] = {};

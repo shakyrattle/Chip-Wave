@@ -20,6 +20,7 @@ void App::keepSafe() { // once per frame: a small piece of the file at a time, s
 	if (!unkept) { sinceKept = 0; return; }
 	sinceKept++;
 	const bool half = held.mode != Grab::None || (menuOpen && page == Page::Generate); // a carried note, or a try-out
+	if (recording && sinceKept < 3600) return; // opening a file could cost a beat; once a minute is fine
 	if (!inProject() || half || backupWait || (sinceEdit < 120 && sinceKept < 1200)) return;
 	unkept = false;
 	if (!storage::backupStart(proj, savedAs)) { unkept = true; backupWait = 1800; } // no card, or full: try again in a while

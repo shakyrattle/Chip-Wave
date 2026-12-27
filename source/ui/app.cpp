@@ -112,6 +112,7 @@ void App::editPattern() {
 void App::undo() {
 	if (!historyCount) { toast("NOTHING TO UNDO", pal::peach); return; }
 	held.mode = Grab::None;
+	jamForget();
 	historyTop = (historyTop + UNDO - 1) % UNDO;
 	historyCount--;
 	redoCount++;
@@ -120,6 +121,7 @@ void App::undo() {
 void App::redo() {
 	if (!redoCount) { toast("NOTHING TO REDO", pal::peach); return; }
 	held.mode = Grab::None;
+	jamForget();
 	swapHistory();
 	historyTop = (historyTop + 1) % UNDO;
 	historyCount++;
@@ -152,6 +154,7 @@ void App::hearNote(int p) {
 	audio::send({Command::HitNote, uint8_t(track - 1), uint8_t(p), uint8_t(level)});
 }
 void App::selectPattern(int p) {
+	jamStop(); // takes belong to the pattern being left
 	if (held.mode != Grab::None) drop();
 	flush(); // patDirty belongs to the pattern being left
 	view = p;
@@ -160,6 +163,7 @@ void App::selectPattern(int p) {
 	audio::send({Command::SetPattern, uint8_t(p)});
 }
 void App::selectTrack(int t) {
+	jamSettle();
 	if (held.mode != Grab::None) drop();
 	track = t;
 	if (t != T_DRUMS) {
@@ -175,6 +179,7 @@ void App::selectStep(int s) {
 }
 void App::addPattern(bool copy) {
 	if (proj.patternCount >= MAX_PATTERNS) { toast("ALL 99 PATTERNS ARE USED", pal::peach); return; }
+	jamStop();
 	int from = view, at = proj.patternCount;
 	flush();
 	if (copy) proj.patterns[at] = proj.patterns[from];
@@ -431,6 +436,7 @@ void App::update(const Input& real) {
 		float l = now.level[t] / 255.0f;
 		meter[t] = l > meter[t] ? l : meter[t] * 0.90f;
 	}
+	updateJam();
 	bounce = now.state == Play::Playing && now.step % bar() % proj.beatSteps() < 2 ? 1 : 0;
 	if (toastTime) toastTime--;
 	menuAnim += ((menuOpen ? 1.0f : 0.0f) - menuAnim) * 0.35f;

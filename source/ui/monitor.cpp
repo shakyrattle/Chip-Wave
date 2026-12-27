@@ -11,6 +11,7 @@ void App::drawMonitor() {
 	char b[64];
 	backdrop(400);
 	bool isPlaying = now.state == Play::Playing;
+	const bool rec = recording, ready = rec && (now.lead || jamWait);
 
 	// --- header
 	scenery::logo(10, 9, 2);
@@ -18,14 +19,15 @@ void App::drawMonitor() {
 	snprintf(b, sizeof b, "%s%s", proj.name, dirty ? "*" : "");
 	textC(218, 12, b, pal::ink);
 	bool audioOk = audio::ok(), paused = now.state == Play::Paused;
-	card(316, 4, 78, 24, !audioOk ? pal::peach : isPlaying ? pal::mint : paused ? pal::lemon : pal::paper, pal::lilac);
+	card(316, 4, 78, 24, !audioOk ? pal::peach : ready ? pal::lemon : rec ? ticks / 20 % 2 ? pal::coral : pal::pink : isPlaying ? pal::mint : paused ? pal::lemon : pal::paper, pal::lilac);
 	if (audioOk) icon(isPlaying ? S_PLAY : paused ? S_PAUSE : S_STOP, 328, 15.5f, isPlaying && now.step % 4 == 0 ? pal::coral : pal::ink);
-	textC(audioOk ? 361 : 355, 12, !audioOk ? "NO SOUND" : isPlaying ? "PLAYING" : paused ? "PAUSED" : "STOPPED", pal::ink);
+	textC(audioOk ? 361 : 355, 12, !audioOk ? "NO SOUND" : ready ? "READY?" : rec ? "ON AIR" : isPlaying ? "PLAYING" : paused ? "PAUSED" : "STOPPED", pal::ink);
 
 	// --- visualiser and track meters
 	blob(8, 37, 388, 78, 5, pal::violet);
 	blob(6, 34, 388, 78, 5, pal::ink);
 	drawScope(14, 38, 304, 70, 76);
+	drawCountIn();
 	const int gap = 68 / proj.tracks(), mw = gap - (gap > 12 ? 4 : 2);
 	for (int t = 0; t < proj.tracks(); t++) {
 		int x = 322 + t * gap, lit = int(meter[t] * 13 + 0.5f);
@@ -179,6 +181,12 @@ const char* App::hint(char* b, int size) {
 	case Tab::Mixer: return turn % 2 ? "D-PAD PICKS A TRACK AND SETS ITS VOLUME." : "THE TOP SLIDERS PAN FROM LEFT TO RIGHT.";
 	case Tab::Song: return turn % 2 ? "HOLD A PART, THEN DRAG IT TO MOVE IT." : "LINE UP PATTERNS TO BUILD A WHOLE SONG!";
 	case Tab::Sound: return track == T_DRUMS ? "TONE CHANGES THE PITCH, DECAY THE LENGTH." : turn % 3 == 2 ? "OCTAVE MOVES THE NOTES YOU ALREADY HAVE." : turn % 2 ? "MORE PLUCK MAKES NOTES SHORT AND BOUNCY." : "LONG ATTACK AND RELEASE SOUND DREAMY.";
+	case Tab::Jam: {
+		if (recording) return now.lead || jamWait ? "HERE WE GO! COME IN ON THE NEXT BAR." : turn % 2 ? "KEEP GOING! EVERY ROUND ADDS MORE." : "OOPS? UNDO TAKES BACK THE LAST ROUND.";
+		static const char* drumTips[] = {"PLAY THE PADS, OR USE ALL THE BUTTONS!", "START RECORDS. SELECT GOES BACK TO EDIT.", "SNAP MOVES YOUR HITS ONTO THE BEAT."};
+		static const char* keyTips[] = {"SLIDE ALONG THE KEYS TO PLAY THEM ALL.", "START RECORDS. SELECT GOES BACK TO EDIT.", "HOLD SEVERAL BUTTONS TO PLAY A CHORD.", "SET A KEY AND NO NOTE CAN SOUND WRONG!"};
+		return track == T_DRUMS ? drumTips[turn % 3] : keyTips[turn % 4];
+	}
 	case Tab::Edit: break;
 	}
 	if (track == T_DRUMS) {

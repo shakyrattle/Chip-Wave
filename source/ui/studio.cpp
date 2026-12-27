@@ -31,6 +31,7 @@ void App::drawStudio() {
 	if (tab != Tab::Song) songPress = songDrag = -1;
 	drawHeader();
 	switch (tab) {
+	case Tab::Jam: drawTracks(); panel(); drawJam(); break;
 	case Tab::Edit:
 		drawTracks();
 		panel();
@@ -41,11 +42,11 @@ void App::drawStudio() {
 	case Tab::Mixer: drawMixer(); break;
 	case Tab::Song: panel(); drawSong(); break;
 	}
-	static const char* names[] = {"EDIT", "SOUND", "MIXER", "SONG"};
-	static const int icons[] = {S_PENCIL, S_LEAD, S_MIXER, S_SONG};
-	for (int i = 0; i < 4; i++) {
+	static const char* names[] = {"JAM", "EDIT", "SOUND", "MIXER", "SONG"};
+	static const int icons[] = {S_KICK, S_PENCIL, S_LEAD, S_MIXER, S_SONG};
+	for (int i = 0; i < 5; i++) {
 		bool sel = int(tab) == i;
-		if (button(2 + i * 80, 221, 76, 16, sel ? pal::lemon : pal::paper, names[i], icons[i], sel ? Selected : Normal) && !sel) tab = Tab(i);
+		if (button(2 + i * 64, 221, 60, 16, sel ? pal::lemon : pal::paper, names[i], icons[i], sel ? Selected : Normal) && !sel) tab = Tab(i);
 	}
 }
 
@@ -659,6 +660,7 @@ void App::drawSong() {
 
 // ---------------------------------------------------------------- buttons
 void App::studioKeys(uint32_t down, uint32_t rep, uint32_t heldKeys) {
+	if (tab == Tab::Jam) { jamKeys(down, heldKeys); return; } // every button is an instrument
 	if (down & key::Start) playPause();
 	if (held.mode != Grab::None && held.keys) { // A is holding a note: the D-pad shapes it
 		if (!(heldKeys & key::A)) { drop(); return; }
@@ -680,8 +682,8 @@ void App::studioKeys(uint32_t down, uint32_t rep, uint32_t heldKeys) {
 	if (down & key::X) selectPattern((view + 1) % proj.patternCount);
 	if (down & key::L) selectTrack((track + proj.tracks() - 1) % proj.tracks());
 	if (down & key::R) selectTrack((track + 1) % proj.tracks());
-	if (down & key::ZL) tab = Tab((int(tab) + 3) % 4);
-	if (down & key::ZR) tab = Tab((int(tab) + 1) % 4);
+	if (down & key::ZL) tab = Tab((int(tab) + 4) % 5);
+	if (down & key::ZR) tab = tab == Tab::Song ? Tab::Edit : Tab(int(tab) + 1); // not into JAM, where ZR is a drum
 	if (rep & key::PadLeft) setBpm(proj.bpm - 1);
 	if (rep & key::PadRight) setBpm(proj.bpm + 1);
 	int dx = (rep & key::Right ? 1 : 0) - (rep & key::Left ? 1 : 0);

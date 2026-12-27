@@ -28,7 +28,7 @@ constexpr Color patternColor(int i) {
 }
 
 enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link, Update, Rescue };
-enum class Tab { Edit, Sound, Mixer, Song };
+enum class Tab { Jam, Edit, Sound, Mixer, Song };
 enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export }; // overlay pages
 enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift };
 enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Rescue, Restart, Quit };
@@ -125,6 +125,25 @@ private:
 	void drawUpdateTop();
 	void drawUpdateBottom();
 	bool writeSettings();
+	// --- jam.cpp: playing and recording live
+	struct Finger { bool on; uint8_t what; int start; };          // start: in steps, or -1 when not recorded
+	struct Take { int start, len; uint8_t what, level; bool drum; }; // played, but not in the pattern yet
+	float jamTime();
+	int jamSnap(float t, int grid);
+	void jamRecord();
+	void jamStop();
+	void jamSettle();
+	void jamForget();
+	void jamWrite(const Take& t);
+	void jamKeep(Finger& f);
+	void jamDown(Finger& f, int what);
+	void jamUp(Finger& f);
+	void updateJam();
+	void jamPiano(int (&white)[10], int (&black)[10]);
+	void jamOctave(int by);
+	void jamKeys(uint32_t down, uint32_t held);
+	void drawJam();
+	void drawCountIn();
 	// --- rescue.cpp: keeping unsaved work safe
 	enum class Rescue { Ask, Open, Drop };
 	bool inProject() const;
@@ -310,6 +329,15 @@ private:
 	wireless::Host foundHosts[wireless::HOSTS];
 	int foundCount = 0;
 	const char* oops = "";
+
+	// jamming
+	static constexpr int TAKES = 32;
+	Finger fingers[1 + DRUMS] = {}; // the touch screen, then the buttons
+	Take takes[TAKES];
+	int takeCount = 0;
+	bool recording = false, jamClick = true;
+	int jamGrid = 0;                // 16ths, 8ths, quarters
+	int jamWait = 0, jamLoops = 0, jamSeen = 0, jamPass = -1, jamTaken = 0;
 
 	// rescuing
 	Rescue rescue = Rescue::Ask;

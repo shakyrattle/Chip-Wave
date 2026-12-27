@@ -137,7 +137,7 @@ static int cx(int s) { return 60 + s * 16 + s / 4 * 2; } // middle of a drum ste
 
 // Random buttons and touches. Usage: shots --monkey <seed> <frames>, one working directory per run.
 static int monkey(int seed, int frames) {
-	paint = false; crashed = true; srand(seed); projectDemo(friendSong, 4); if (seed > 2) newest = "0.12"; if (seed == 4) breakAt = 0.6f; radio = seed % 4; vanish = seed == 2; boot();
+	paint = false; crashed = true; srand(seed); projectDemo(friendSong, 4); if (seed > 2) newest = "0.99"; if (seed == 4) breakAt = 0.6f; radio = seed % 4; vanish = seed == 2; boot();
 	for (int i = 0; i < frames; i++) {
 		Input in; in.down = in.repeat = (rand() % 6) ? 0 : 1u << (rand() % 32);
 		if (rand() % 3) { in.touching = true; in.tx = rand() % 320; in.ty = rand() % 240; }
@@ -183,8 +183,8 @@ int main(int argc, char** argv) {
 	gfx::init();
 	if (argc == 4 && !strcmp(argv[1], "--banner")) return banner(argv[2], argv[3]);
 	if (argc == 4 && !strcmp(argv[1], "--monkey")) return monkey(atoi(argv[2]), atoi(argv[3]));
-	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"); out = argc > 1 ? argv[1] : ".";
-	if (argc > 2 && !second && !third) { // icon.png, 48x48, drawn with the app's own art
+	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"); out = argc > 1 ? argv[1] : ".";
+	if (argc > 2 && !second && !third && !fourth) { // icon.png, 48x48, drawn with the app's own art
 		std::vector<uint32_t> ic(48 * 48); gfx::target(gfx::Top, 0);
 		gfx::rectV(0, 0, 48, 24, pal::lilac, pal::pink); gfx::rectV(0, 24, 48, 24, pal::pink, pal::lemon);
 		for (int i = 0; i < 12; i++) { int k = i & 7; gfx::rect(i * 4, 41 - (k < 4 ? k : 7 - k) * 2, 4, 12, pal::aqua); }
@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
 	bool even = true;
 	for (int s = 0; s < S_COUNT; s++) { size_t first = strcspn(artSource(s), "|"); for (const char* p = artSource(s); *p;) { size_t n = strcspn(p, "|"); if (n != first) { even = false; printf("sprite %d has an uneven row: %.*s\n", s, int(n), p); } p += n + (p[n] == '|'); } }
 	CHECK(even);
-	if (!second && !third) {
+	if (!second && !third && !fourth) {
 	boot(); wait(30); shot("01-developer"); wait(75); shot("02-logo"); wait(80); shot("00a-welcome"); nextName = "  Neon Fox"; tap(160, 98, 30); shot("00b-named"); tap(240, 192, 5); shot("00c-hello"); nextName = "MY TUNE"; wait(120); shot("03-title");
 	{ char t[96] = ""; storage::readSettings(t, sizeof t); CHECK(strstr(t, "\nartist NEON FOX\n")); }
 	// --- new project, drums
@@ -316,12 +316,43 @@ int main(int argc, char** argv) {
 	auto file = [] { static char t[192]; t[0] = 0; storage::readSettings(t, sizeof t); return std::string(t); }; auto rewrite = [&](const char* s) { storage::writeSettings(s); };
 	vanish = false; radio = true; looks = 0;
 	rewrite("1 0 1 1 1 1\nartist NEON FOX\n"); newest = "0.9"; boot(); wait(200); shot("E0-hello"); CHECK(looks == 1); CHECK(file().find("version " CHIPWAVE_VERSION) != std::string::npos); boot(); wait(300); CHECK(looks == 1); shot("E1-title-quiet"); // once a day
-	{ int d = int(time(nullptr) / 86400); std::string s = "1 0 1 1 1 1\nartist NEON FOX\nupdates 1 " + std::to_string(d - 1) + " \nversion " CHIPWAVE_VERSION "\n"; rewrite(s.c_str()); } newest = "0.12"; boot(); wait(300); shot("E2-news"); CHECK(looks == 2); CHECK(file().find(" 0.12\n") != std::string::npos); boot(); wait(200); CHECK(looks == 2);
+	{ int d = int(time(nullptr) / 86400); std::string s = "1 0 1 1 1 1\nartist NEON FOX\nupdates 1 " + std::to_string(d - 1) + " \nversion " CHIPWAVE_VERSION "\n"; rewrite(s.c_str()); } newest = "0.99"; boot(); wait(300); shot("E2-news"); CHECK(looks == 2); CHECK(file().find(" 0.12\n") != std::string::npos); boot(); wait(200); CHECK(looks == 2);
 	press(key::Up); press(key::A, 30); shot("E3-looking"); wait(140); shot("E4-found"); CHECK(looks == 3); wait(60); press(key::A, 18); shot("E5-countdown"); wait(50); shot("E6-lift-off"); CHECK(installs == 1);
 	tap(60, 130, 3); tap(170, 130, 3); tap(290, 130, 4); shot("E7-play-along"); press(key::B, 30); wait(80); shot("E8-higher"); wait(170); shot("E9-space"); for (int i = 0; i < 900 && alive; i++) { frame(); if (i == 120) shot("F0-nearly"); if (i == 330) shot("F1-moon"); } CHECK(!alive); CHECK(app->restart);
 	newest = CHIPWAVE_VERSION; rewrite("1 0 1 1 1 1\nartist NEON FOX\nupdates 1 1 0.9\nversion 0.9\n"); boot(); wait(200); tap(50, 200, 30); shot("F2-settings"); tap(266, 220, 30); wait(100); shot("F3-newest"); tap(262, 178); tap(160, 218, 30); press(key::B, 30); CHECK(file().find("updates 0 ") != std::string::npos); looks = 0; boot(); wait(300); CHECK(!looks);
-	trouble = "GITHUB DIDN'T ANSWER. CHECK WI-FI AND THE CLOCK."; tap(50, 200, 30); tap(266, 220, 30); wait(100); shot("F4-trouble"); trouble = ""; newest = "0.12"; breakAt = 0.5f; press(key::A, 200); press(key::A, 300); shot("F5-broke"); press(key::B, 30); press(key::B, 30); shot("F6-back"); breakAt = 2;
+	trouble = "GITHUB DIDN'T ANSWER. CHECK WI-FI AND THE CLOCK."; tap(50, 200, 30); tap(266, 220, 30); wait(100); shot("F4-trouble"); trouble = ""; newest = "0.99"; breakAt = 0.5f; press(key::A, 200); press(key::A, 300); shot("F5-broke"); press(key::B, 30); press(key::B, 30); shot("F6-back"); breakAt = 2;
 	{ std::string d = "rm -rf '" CHIPWAVE_ROOT "' && touch '" CHIPWAVE_ROOT "'"; CHECK(!system(d.c_str())); } boot(); wait(500); CHECK(alive); // no card: still fine
+	}
+	if (fourth) { // --- playing live
+	auto down = [](uint32_t k) { Input i; i.down = i.repeat = i.held = k; frame(i); };
+	auto until = [](int step, int phase, uint32_t held = 0) { Input i; i.held = held; int n = 0; do frame(i); while (++n < 900 && (heard.lead || heard.step != step || heard.phase < phase)); return n < 900; };
+	auto keep = [] { tap(300, 16); tap(80, 122); wait(130); press(key::B); return saved("JAM"); };
+	auto drums = [](const Project& p) { int n = 0; for (auto& d : p.patterns[0].drums) for (int i = 0; i < 16; i++) n += d[i] != 0; return n; };
+	storage::writeSettings("1 0 1 1 1 1\nartist NEON FOX\nupdates 0 0 0\nversion " CHIPWAVE_VERSION "\n");
+	boot(); wait(190); nextName = "JAM"; tap(80, 40, 40); tap(300, 16); tap(80, 90); press(key::B); wait(120);
+	tap(32, 229); shot("J0-pads"); { int h = heard.drumHits[KICK]; tap(45, 115, 3); CHECK(uint8_t(heard.drumHits[KICK] - h) == 1); shot("J1-hit"); press(key::Left); CHECK(uint8_t(heard.drumHits[KICK] - h) == 2); } CHECK(heard.state == Play::Stopped);
+	{ auto p = keep(); CHECK(drums(*p) == 0); } // nothing is written without REC
+	tap(40, 67, 10); CHECK(heard.state == Play::Playing); CHECK(heard.lead > 0); shot("J2-count-in");
+	{ int frames = 10; while (heard.lead && frames < 400) { frame(); frames++; } CHECK(frames > 100 && frames < 135); } // one bar of 120 BPM is 120 frames
+	CHECK(heard.step == 0); down(key::Left); CHECK(until(4, 60)); down(key::Down); shot("J3-recording");
+	{ CHECK(until(7, 190)); int h = heard.drumHits[KICK]; down(key::Left); CHECK(until(10, 0)); CHECK(uint8_t(heard.drumHits[KICK] - h) == 1); } // early for step 8: once from the finger, not again from the pattern
+	{ CHECK(until(15, 200)); down(key::Right); CHECK(until(2, 0)); down(key::X); CHECK(until(6, 0)); shot("J4-second-round"); } // early for the next bar line; then something new
+	{ auto p = keep(); auto& g = p->patterns[0]; CHECK(g.drums[DRUM_ROWS[0]][0]); CHECK(g.drums[DRUM_ROWS[1]][4]); CHECK(g.drums[DRUM_ROWS[0]][8]); CHECK(g.drums[DRUM_ROWS[3]][0]); CHECK(g.drums[DRUM_ROWS[6]][2]); CHECK(drums(*p) == 5); CHECK(heard.state == Play::Playing); }
+	tap(242, 16); { auto p = keep(); CHECK(drums(*p) == 3); } tap(242, 16); { auto p = keep(); CHECK(drums(*p) == 0); } tap(270, 16); tap(270, 16); { auto p = keep(); CHECK(drums(*p) == 5); } // each round is one undo
+	// joining in while it plays, and coming in a little early on the count
+	press(key::Start, 2); CHECK(!heard.lead); CHECK(until(12, 40)); down(key::L); CHECK(until(14, 0)); press(key::Start); { auto p = keep(); CHECK(p->patterns[0].drums[DRUM_ROWS[8]][12]); CHECK(drums(*p) == 6); }
+	tap(50, 16); wait(20); CHECK(heard.state == Play::Stopped); press(key::Start, 5); while (heard.lead > 1 || heard.phase < 180) frame(); down(key::R); CHECK(until(3, 0)); press(key::Start); { auto p = keep(); CHECK(p->patterns[0].drums[DRUM_ROWS[9]][0]); CHECK(drums(*p) == 7); }
+	tap(50, 16); press(key::Start, 30); press(key::Start, 30); CHECK(heard.state == Play::Stopped); // changed my mind during the count-in
+	// --- keys
+	{ int x = 0; for (int k = 60; k < 200 && !x; k++) x = k; tap(x + 10, 40); } wait(20); shot("J5-piano");
+	{ Input i; i.down = i.held = key::Left | key::Up | key::Y; frame(i); i.down = 0; for (int k = 0; k < 20; k++) frame(i); int first = heard.level[1]; for (int k = 0; k < 20; k++) frame(i); CHECK(first > 20 && heard.level[1] > 8); shot("J6-chord"); wait(90); CHECK(heard.level[1] < 3); } // sounds as long as it is held
+	press(key::Start, 5); CHECK(until(2, 40)); down(key::Left); CHECK(until(6, 30, key::Left)); frame(); CHECK(until(10, 40)); down(key::Down); CHECK(until(1, 0, key::Down)); shot("J7-held-over"); CHECK(until(3, 0, key::Down)); press(key::Start);
+	{ auto p = keep(); auto& l = p->patterns[0].synth[0]; CHECK(l.count == 2); int a = -1, b = -1; for (int i = 0; i < l.count; i++) (l.notes[i].start == 2 ? a : b) = i; CHECK(a >= 0 && b >= 0); if (a >= 0 && b >= 0) { CHECK(l.notes[a].len == 4); CHECK(l.notes[b].start == 10 && l.notes[b].len == 6); } }
+	tap(50, 16); tap(302, 67); tap(255, 67); tap(255, 67); tap(161, 67); shot("J8-octave-snap"); drag(20, 200, 300, 200); wait(5); drag(20, 120, 300, 120); wait(100); CHECK(heard.level[1] < 3);
+	tap(96, 229); wait(20); tap(127, 207); tap(47, 56); wait(3); tap(260, 86); press(key::B, 30); tap(32, 229); wait(110); shot("J9-in-key"); press(key::Start, 5); wait(20); tap(216, 16); wait(20); shot("JA-new-pattern"); CHECK(heard.state == Play::Stopped);
+	press(key::Select); shot("JB-edit"); tap(130, 16); tap(62, 107); press(key::B); tap(32, 229); press(key::Start, 200); shot("JC-meter"); CHECK(heard.state == Play::Playing); tap(300, 16); press(key::B, 20); CHECK(heard.state == Play::Playing);
+	press(key::Select); press(key::ZL); { int h = heard.drumHits[KICK] + heard.trackHits[1]; press(key::Left); CHECK(heard.drumHits[KICK] + heard.trackHits[1] != h); } // ZL opens JAM from EDIT
+	audioOk = false; tap(40, 67); shot("JD-no-sound"); audioOk = true;
 	}
 	printf("max draws per frame: %d\n", maxDraws); CHECK(maxDraws < 4000);
 	return bad;

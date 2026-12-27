@@ -76,7 +76,7 @@ void Engine::start(bool song, int at) {
 	} else {
 		pattern = queued = at < proj.patternCount ? at : 0;
 	}
-	step = upcoming = 0;
+	step = upcoming = lead = leadLeft = 0;
 	clock = stepLen = STEP_CLOCK; // fire step 1 on the very first sample
 	state = Play::Playing;
 }
@@ -84,6 +84,10 @@ void Engine::start(bool song, int at) {
 void Engine::command(const Command& c) {
 	switch (c.type) {
 	case Command::PlayPattern: start(false, c.a); break;
+	case Command::CountIn:
+		start(false, c.a);
+		leadLeft = uint8_t(proj.barSteps());
+		break;
 	case Command::SetLoop: loopSong = c.a; break;
 	case Command::PlaySong: loopSong = c.b; start(true, c.a); break;
 	case Command::TogglePause:
@@ -92,7 +96,7 @@ void Engine::command(const Command& c) {
 		break;
 	case Command::Stop:
 		state = Play::Stopped;
-		step = upcoming = slot = 0;
+		step = upcoming = slot = lead = leadLeft = 0;
 		pattern = queued;
 		releaseAll();
 		break;
@@ -108,6 +112,14 @@ void Engine::command(const Command& c) {
 		break;
 	case Command::HitNote:
 		if (c.a < SYNTHS && c.b < 128 && c.c <= LEVEL_LOUD) hitNote(c.a, c.b, c.c, SAMPLE_RATE / 5);
+		break;
+	case Command::HoldNote:
+		if (c.a < SYNTHS && c.b < 128 && c.c <= LEVEL_LOUD) hitNote(c.a, c.b, c.c, SAMPLE_RATE * 60, true); // a minute at most
+		break;
+	case Command::LetGo:
+		if (c.a >= SYNTHS || c.b >= 128) break;
+		for (auto& v : voices)
+			if (v.active && v.live && v.track == c.a && v.base == noteInc[c.b]) { v.gate = 0; v.live = false; }
 		break;
 	case Command::Blip:
 		clk = {0, noteInc[c.a & 127], 0.13f, decay(70)};
@@ -143,7 +155,7 @@ void Engine::hitDrum(int d, int level) {
 	if (d == HAT) drums[OPEN_HAT].noiseMul = decay(20); // closing the hat chokes the open one
 }
 
-void Engine::hitNote(int synth, int pitch, int level, int gate) {
+void Engine::hitNote(int synth, int pitch, int level, int gate, bool live) {
 	static const uint16_t attackMs[] = {2, 6, 12, 20, 35, 55, 80, 120, 180, 260, 400};
 	static const uint16_t releaseMs[] = {25, 50, 90, 140, 210, 300, 430, 620, 900, 1300, 2000};
 	static const uint16_t pluckMs[] = {0, 6000, 3600, 2400, 1600, 1100, 750, 500, 330, 210, 130};
@@ -170,6 +182,7 @@ void Engine::hitNote(int synth, int pitch, int level, int gate) {
 	v.pluckMul = s.pluck ? decay(pluckMs[s.pluck]) : 1;
 	v.releaseMul = decay(releaseMs[s.release]);
 	v.gate = gate;
+	v.live = live;
 }
 
 float Engine::drum(int d) {
@@ -252,6 +265,16 @@ float Engine::tone(SynthVoice& v) {
 }
 
 void Engine::nextStep() {
+	if (leadLeft) {
+		const int len = proj.barSteps();
+		if (leadLeft > len) leadLeft = uint8_t(len); // the meter was changed meanwhile
+		const int at = len - leadLeft;
+		lead = leadLeft--;
+		stepLen = STEP_CLOCK / 20 * proj.stepUnits(at);
+		if (at % proj.beatSteps() == 0) clk = {0, hz(at ? 1100 : 1650), 0.26f, 0.9955f};
+		return;
+	}
+	lead = 0;
 	if (pattern >= proj.patternCount) pattern = 0; // it may have just been deleted
 	if (!songMode && queued != pattern && queued < proj.patternCount && upcoming % proj.barSteps() == 0) {
 		pattern = queued;
@@ -364,6 +387,8 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 	info.state = state;
 	info.song = songMode;
 	info.step = step;
+	info.phase = uint8_t(clock < stepLen ? uint64_t(clock) * 256 / stepLen : 255);
+	info.lead = lead;
 	info.pattern = pattern;
 	info.queued = queued;
 	info.slot = slot;
