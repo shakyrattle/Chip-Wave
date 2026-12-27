@@ -60,6 +60,7 @@ bool App::writeSettings() {
 // ---------------------------------------------------------------- project lifecycle
 void App::adopt() {
 	dropBackup(); // whatever was open is saved, or was given up on purpose
+	if (lesson != Lesson::Off) endLesson();
 	audio::send({Command::Stop});
 	proj = spare;
 	allDirty = true;
@@ -430,8 +431,9 @@ void App::update(const Input& real) {
 		intro += 0.07f;
 		if (intro > 1) intro = 1;
 	}
-	ui::frame(in);
 	activate = false;
+	if (lesson != Lesson::Off && !menuOpen) lessonInput(in);
+	ui::frame(in);
 
 	audio::poll(now);
 	for (int d = 0; d < DRUMS; d++) {
@@ -443,6 +445,7 @@ void App::update(const Input& real) {
 		meter[t] = l > meter[t] ? l : meter[t] * 0.90f;
 	}
 	updateJam();
+	if (lesson != Lesson::Off) updateLesson();
 	bounce = now.state == Play::Playing && now.step % bar() % proj.beatSteps() < 2 ? 1 : 0;
 	if (toastTime) toastTime--;
 	menuAnim += ((menuOpen ? 1.0f : 0.0f) - menuAnim) * 0.35f;
@@ -509,7 +512,12 @@ void App::drawBottom() {
 		case Scene::Link: drawLinkBottom(); break;
 		case Scene::Update: drawUpdateBottom(); break;
 		case Scene::Rescue: drawRescueBottom(); break;
-		default: drawStudio(); break;
+		default:
+			if (lesson == Lesson::Finale) ui::enable(false); // only the card answers
+			drawStudio();
+			ui::enable(!menuOpen && intro >= 1);
+			if (lesson != Lesson::Off) drawLesson();
+			break;
 		}
 	}
 	if (menuAnim > 0) {
@@ -599,6 +607,7 @@ bool App::afterFrame() {
 		cardOk = storage::ready();
 		if (cardOk && t == Todo::Save && strcmp(savedAs, proj.name) && storage::exists(proj.name)) {
 			ask(Ask::Overwrite);
+			menuOpen = true; // the lesson saves without the menu
 			break;
 		}
 		FileResult r = storage::save(proj);
@@ -628,6 +637,7 @@ bool App::afterFrame() {
 		toast("FRESH START!", pal::mint);
 		break;
 	}
+	case Todo::Lesson: cardOk = storage::ready(); beginLesson(); break;
 	case Todo::Continue:
 	case Todo::Load: {
 		FileResult r = FileResult::Ok;

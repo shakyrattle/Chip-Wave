@@ -35,6 +35,10 @@ void App::closePage() {
 		page = Page::Main;
 	}
 }
+void App::startLesson() { // from HELP
+	if (scene == Scene::Studio && dirty) ask(Ask::LessonUnsaved);
+	else todo = Todo::Lesson;
+}
 void App::ask(Ask a) {
 	asking = a;
 	askFrom = page;
@@ -56,6 +60,7 @@ void App::answer(bool yes) {
 	case Ask::DeleteFile: todo = Todo::DeleteFile; break;
 	case Ask::RemoveTrack: removeTrack(); break;
 	case Ask::OpenGift: break;
+	case Ask::LessonUnsaved: todo = Todo::Lesson; break;
 	case Ask::DeletePattern: {
 		int gone = view;
 		audioStop();
@@ -125,6 +130,7 @@ void App::menuKeys(uint32_t down, uint32_t rep) {
 		break;
 	case Page::Help:
 		if (down & key::A) dx = 1;
+		if (down & key::X) { startLesson(); break; }
 		helpPage = (helpPage + dx + HELP_PAGES) % HELP_PAGES;
 		break;
 	case Page::Confirm:
@@ -528,7 +534,8 @@ void App::drawMenu() {
 		}
 		if (button(6, 208, 60, 25, pal::aqua, "<")) helpPage = (helpPage + HELP_PAGES - 1) % HELP_PAGES;
 		if (button(254, 208, 60, 25, pal::aqua, ">")) helpPage = (helpPage + 1) % HELP_PAGES;
-		if (button(110, 208, 100, 25, pal::paper, "BACK")) closePage();
+		if (button(72, 208, 60, 25, pal::paper, "BACK")) closePage();
+		if (button(138, 208, 110, 25, pal::lemon, "X: FIRST SONG")) startLesson();
 		break;
 	}
 	case Page::Confirm: {
@@ -541,6 +548,7 @@ void App::drawMenu() {
 			{"DELETE FOR GOOD?", "", "DELETE"},
 			{"REMOVE THIS TRACK?", "ITS NOTES GO FROM EVERY PATTERN. NO UNDO.", "REMOVE"},
 			{"OPEN THE NEW SONG?", "YOUR OWN UNSAVED CHANGES WILL BE LOST.", "OPEN IT"},
+			{"START THE LESSON?", "YOUR UNSAVED CHANGES WILL BE LOST.", "START"},
 		};
 		const char* const* l = lines[int(asking)];
 		card(16, 50, 288, 134, pal::paper, pal::inkSoft, 6);

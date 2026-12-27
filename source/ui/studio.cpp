@@ -21,6 +21,9 @@ static void measure(const ProjectHead& p) {
 }
 static int cellX(int s) { return DRUM_X + s * cellPitch + s / beatLen * 2; }
 
+Box App::drumCell(int d, int s) const { return {cellX(s), DRUM_Y + drumLine(d) * DRUM_ROW, CELL_W, CELL_H}; }
+Box App::rollCell(int p, int s, int len) const { return {ROLL_X + s * ROLL_W, ROWS_Y + (bottomRow() + ROLL_ROWS - 1 - rowOf(p)) * ROLL_ROW, len * ROLL_W, ROLL_ROW}; }
+
 static void panel() {
 	blob(2, PANEL_Y, 316, PANEL_H, 4, pal::ink);
 	blob(4, PANEL_Y + 2, 312, PANEL_H - 4, 2, pal::paper);
@@ -53,6 +56,7 @@ void App::drawStudio() {
 void App::drawHeader() {
 	bool isPlaying = now.state == Play::Playing;
 	if (button(3, 3, 34, 26, isPlaying ? pal::pink : pal::coral, nullptr, isPlaying ? S_PAUSE : S_PLAY)) playPause();
+	if (lesson != Lesson::Off) { drawLessonBar(); return; }
 	if (button(39, 3, 22, 26, pal::paper, nullptr, S_STOP)) stop();
 	if (button(63, 3, 38, 26, songMode ? pal::mint : pal::paper, songMode ? "SONG" : "LOOP", -1, songMode ? Selected : Normal)) {
 		setSongMode(!songMode);

@@ -3,6 +3,15 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.14
+
+- **Make your first song with Blip:** a guided lesson of about two minutes. Tap a beat, press play, add chords and draw a
+  melody. The music keeps playing while you build it.
+- **Just tap what glows:** nothing else reacts, so nothing can go wrong. The A button works too: Blip taps for you.
+- **It's a real song, and you keep it:** name it, save it, or carry on building in the studio.
+- **Always there in HELP:** and on the title screen until you have saved a song of your own. Skip it whenever you like.
+- Fixed a rare misread in the echo.
+
 ## 0.13
 
 - **Echo in the mixer:** a blue slider sends any track to an echo that bounces from side to side. Pick how far apart the

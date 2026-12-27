@@ -41,6 +41,8 @@ void App::drawMonitor() {
 		text(14, 40, b, pal::lilac);
 	}
 
+	if (lesson != Lesson::Off) { drawCoach(); return; }
+
 	// --- readouts
 	card(6, 118, 64, 78, pal::paper, pal::aqua);
 	textC(38, 125, "TEMPO", pal::inkSoft);
@@ -160,7 +162,7 @@ const char* App::hint(char* b, int size) {
 		case Page::Generate: return track != T_DRUMS && !keysLast ? (ticks / 300 % 2 ? "LOCK THE CHORDS YOU LOVE, THEN ROLL." : "TAP A CHORD TO HEAR IT.") : "X ROLLS THE DICE, Y PLAYS, A KEEPS IT.";
 		case Page::Key: return proj.scale ? "EVERY NOTE IN THE KEY WILL SOUND RIGHT!" : "NO KEY: USE ANY NOTE YOU LIKE.";
 		case Page::Instruments: return adding ? "PICK A NEW FRIEND FOR THE BAND!" : "SAME NOTES, NEW SOUND. TRY A FEW!";
-		case Page::Help: return "TAP THE ARROWS TO TURN THE PAGE.";
+		case Page::Help: return ticks / 300 % 2 ? "TAP THE ARROWS TO TURN THE PAGE." : "NEW HERE? LET'S MAKE A SONG TOGETHER!";
 		case Page::Confirm: return "NO RUSH, TAKE A SECOND TO DECIDE.";
 		case Page::Patterns: return "COPY A PATTERN TO MAKE A VARIATION OF IT.";
 	}

@@ -415,6 +415,7 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 			echoAt += (echoWant - echoAt) * 0.0006f;
 			float back = float(echoHead) - echoAt;
 			if (back < 0) back += ECHO_LEN;
+			if (back >= ECHO_LEN) back = 0; // just below zero rounds up to the very end
 			const int at = int(back), next = at + 1 < ECHO_LEN ? at + 1 : 0;
 			const float part = back - at;
 			const float el = echoL[at] + (echoL[next] - echoL[at]) * part, er = echoR[at] + (echoR[next] - echoR[at]) * part;

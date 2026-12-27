@@ -35,7 +35,7 @@ void App::drawTitleTop() {
 		textC(200, 228, "MADE BY SHAKY RATTLE TEAM", pal::ink);
 		// Blip says hello, then chats now and then
 		static const char* const lines[] = {"HI, I'M BLIP!", "LET'S MAKE MUSIC!", "GOT A TUNE IN MIND?", "TRY THE PLAYER!"};
-		const char* line = settings.news[0] && ticks / 300 % 2 == 0 ? "PSST... AN UPDATE!" : lines[ticks / 300 % 4];
+		const char* line = !lastFile[0] && !settings.news[0] ? ticks / 300 % 2 ? "HI, I'M BLIP!" : "SHALL WE MAKE A SONG?" : settings.news[0] && ticks / 300 % 2 == 0 ? "PSST... AN UPDATE!" : lines[ticks / 300 % 4];
 		if (party) scenery::confetti(party);
 		blob(235, 164, textW(line) + 16, 20, 4, pal::ink);
 		blob(236, 165, textW(line) + 14, 18, 3, pal::paper);
@@ -58,7 +58,7 @@ void App::drawSplashBottom() {
 	scenery::wave(320, 190, t / 3.0f + 9, pal::violet, 18);
 }
 
-enum { TITLE_NEW, TITLE_LOAD, TITLE_CONTINUE, TITLE_PLAYER, TITLE_SETTINGS, TITLE_HELP, TITLE_QUIT, TITLE_UPDATE };
+enum { TITLE_NEW, TITLE_LOAD, TITLE_CONTINUE, TITLE_PLAYER, TITLE_SETTINGS, TITLE_HELP, TITLE_QUIT, TITLE_UPDATE, TITLE_LESSON };
 
 void App::drawTitleBottom() {
 	int chosen = activate ? titleFocus : -1;
@@ -77,8 +77,11 @@ void App::drawTitleBottom() {
 	big(TITLE_LOAD, 163, pal::aqua, "LOAD PROJECT", S_FOLDER);
 	char b[48];
 	if (lastFile[0]) snprintf(b, sizeof b, "CONTINUE: %s", lastFile);
-	else snprintf(b, sizeof b, "TRY THE DEMO SONG");
-	item(TITLE_CONTINUE, 7, 97 - up, 306, 34, pal::lemon, b, S_PLAY);
+	if (lastFile[0]) item(TITLE_CONTINUE, 7, 97 - up, 306, 34, pal::lemon, b, S_PLAY);
+	else { // nothing saved yet: Blip can help
+		item(TITLE_LESSON, 7, 97 - up, 146, 34, ticks / 24 % 2 ? pal::white : pal::lemon, "MY FIRST SONG", S_LEAD);
+		item(TITLE_CONTINUE, 158, 97 - up, 155, 34, pal::lemon, "TRY THE DEMO SONG", S_PLAY);
+	}
 	item(TITLE_PLAYER, 7, 142 - up, 306, 34, pal::mint, "MUSIC PLAYER", S_PHONES);
 	item(TITLE_SETTINGS, 7, 187 - up, 98, 30, pal::lilac, "SETTINGS", S_GEAR);
 	item(TITLE_HELP, 111, 187 - up, 98, 30, pal::peach, "HELP", S_HELP);
@@ -97,6 +100,7 @@ void App::drawTitleBottom() {
 	case TITLE_HELP: openMenu(Page::Help); helpPage = 0; break;
 	case TITLE_QUIT: todo = Todo::Quit; break;
 	case TITLE_UPDATE: openUpdate(); break;
+	case TITLE_LESSON: todo = Todo::Lesson; break;
 	}
 }
 
@@ -107,6 +111,10 @@ void App::titleKeys(uint32_t down, uint32_t rep) {
 	int& f = titleFocus;
 	const int last = settings.news[0] ? TITLE_UPDATE : TITLE_SETTINGS;
 	if (f == TITLE_UPDATE && last != f) f = TITLE_NEW;
+	const bool fresh = !lastFile[0]; // the lesson shares a row with the demo
+	if (f == TITLE_LESSON && (dy || !fresh)) f = TITLE_CONTINUE;
+	else if (fresh && dx && (f == TITLE_LESSON || f == TITLE_CONTINUE)) { f = f == TITLE_LESSON ? TITLE_CONTINUE : TITLE_LESSON; return; }
+	else if (f == TITLE_LESSON) return;
 	if (dy > 0) f = f < 2 ? 2 : f == 2 ? 3 : f == 3 ? 4 : f < TITLE_UPDATE ? (last == TITLE_UPDATE ? last : 0) : 0;
 	else if (dy < 0) f = f < 2 ? last : f == 2 ? 0 : f == 3 ? 2 : f < TITLE_UPDATE ? 3 : 4;
 	else if (dx && f < 2) f ^= 1;
@@ -153,6 +161,7 @@ void App::drawWelcome() {
 void App::endWelcome() {
 	settings.asked = true;
 	todo = Todo::SaveSettings;
+	if (!lastFile[0]) titleFocus = TITLE_LESSON;
 	scene = Scene::Title;
 	sceneTime = 1000;
 	intro = 0;

@@ -183,8 +183,8 @@ int main(int argc, char** argv) {
 	gfx::init();
 	if (argc == 4 && !strcmp(argv[1], "--banner")) return banner(argv[2], argv[3]);
 	if (argc == 4 && !strcmp(argv[1], "--monkey")) return monkey(atoi(argv[2]), atoi(argv[3]));
-	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"); out = argc > 1 ? argv[1] : ".";
-	if (argc > 2 && !second && !third && !fourth && !fifth) { // icon.png, 48x48, drawn with the app's own art
+	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"), sixth = argc > 2 && !strcmp(argv[2], "--lesson"); out = argc > 1 ? argv[1] : ".";
+	if (argc > 2 && !second && !third && !fourth && !fifth && !sixth) { // icon.png, 48x48, drawn with the app's own art
 		std::vector<uint32_t> ic(48 * 48); gfx::target(gfx::Top, 0);
 		gfx::rectV(0, 0, 48, 24, pal::lilac, pal::pink); gfx::rectV(0, 24, 48, 24, pal::pink, pal::lemon);
 		for (int i = 0; i < 12; i++) { int k = i & 7; gfx::rect(i * 4, 41 - (k < 4 ? k : 7 - k) * 2, 4, 12, pal::aqua); }
@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
 	bool even = true;
 	for (int s = 0; s < S_COUNT; s++) { size_t first = strcspn(artSource(s), "|"); for (const char* p = artSource(s); *p;) { size_t n = strcspn(p, "|"); if (n != first) { even = false; printf("sprite %d has an uneven row: %.*s\n", s, int(n), p); } p += n + (p[n] == '|'); } }
 	CHECK(even);
-	if (!second && !third && !fourth && !fifth) {
+	if (!second && !third && !fourth && !fifth && !sixth) {
 	boot(); wait(30); shot("01-developer"); wait(75); shot("02-logo"); wait(80); shot("00a-welcome"); nextName = "  Neon Fox"; tap(160, 98, 30); shot("00b-named"); tap(240, 192, 5); shot("00c-hello"); nextName = "MY TUNE"; wait(120); shot("03-title");
 	{ char t[96] = ""; storage::readSettings(t, sizeof t); CHECK(strstr(t, "\nartist NEON FOX\n")); }
 	// --- new project, drums
@@ -363,6 +363,36 @@ int main(int argc, char** argv) {
 		tap(300, 16); tap(80, 122); wait(130); press(key::B); p = saved("TOUCH"); CHECK(p->mix[1].echo > 4); CHECK(p->echoTime == 4);
 	}
 	audioOk = false; tap(40, 67); shot("JD-no-sound"); audioOk = true;
+	}
+	if (sixth) { // --- the first song
+	auto song = [](const char* name) { return saved(name); };
+	auto hats = [](const Pattern& p) { int n = 0; for (int s = 0; s < 16; s++) n += p.drums[HAT][s] != 0; return n; };
+	auto whole = [&](const Pattern& p) { for (int s = 0; s < 16; s++) { CHECK((p.drums[KICK][s] != 0) == (s % 4 == 0)); CHECK((p.drums[SNARE][s] != 0) == (s % 8 == 4)); } CHECK(hats(p) >= 12); CHECK(p.synth[1].count == 6); CHECK(p.synth[1].at(0, 57) >= 0 && p.synth[1].at(8, 53) >= 0); CHECK(p.synth[2].count == 6); CHECK(p.synth[0].count >= 5); };
+	const int rollY = 65; auto rx = [](int s) { return 28 + s * 18 + 9; };
+	// by touch, a little clumsily, from the very first launch
+	boot(); wait(190); nextName = "NEON FOX"; tap(160, 98, 30); tap(240, 192, 150); shot("L0-title"); tap(80, 114, 60); shot("L1-kick");
+	tap(cx(2), 150); tap(120, 16); tap(96, 229); tap(300, 207); tap(192, 40); shot("L1b-strays"); // none of these may do anything
+	tap(cx(0) + 5, 69); tap(cx(4), 63); tap(cx(4), 63); drag(cx(8), 63, cx(14), 63); wait(4); shot("L2-three-in"); tap(cx(12), 57, 10); shot("L3-boom"); wait(60); shot("L4-play");
+	CHECK(heard.state == Play::Stopped); tap(cx(3), 63); tap(20, 16, 70); CHECK(heard.state == Play::Playing); shot("L5-snare"); tap(20, 16); CHECK(heard.state == Play::Playing); // can't be paused by accident
+	tap(cx(4), 75); tap(cx(12), 75, 70); shot("L6-hats"); drag(cx(5), 111, cx(9), 130); wait(4); shot("L6b-half"); drag(cx(7), 111, cx(0), 111); wait(4); drag(cx(9), 111, cx(15), 100); wait(70); shot("L7-tab");
+	tap(142, 40, 70); shot("L8-chords"); tap(200, 190); drag(rx(1), rollY + 60, rx(3), rollY + 60); wait(4);
+	for (int y = 60; y < 200; y += 6) tap(rx(2), y, 6); shot("L8b-one-chord"); for (int y = 60; y < 200; y += 6) tap(rx(10), y, 6); wait(60); shot("L9-bass");
+	tap(86, 40, 70); shot("LA-melody"); tap(rx(0), rollY + 100); tap(rx(3), rollY + 80); tap(rx(3), rollY + 80); drag(rx(5), rollY + 50, 319, 239); wait(5); shot("LB-drawing"); tap(10, 100); tap(rx(9), rollY + 30); tap(rx(11), rollY + 20); tap(rx(2), rollY); tap(rx(13), rollY + 40, 5); wait(60); wait(40); shot("LC-finale");
+	nextName = "TWO MINUTES"; tap(90, 162); shot("LD-named"); tap(100, 229); tap(160, 118, 10); shot("LE-saved"); CHECK(have("TWO MINUTES.cwp")); { auto p = song("TWO MINUTES"); whole(p->patterns[0]); CHECK(!strcmp(p->artist, "NEON FOX")); CHECK(p->scale == 2 && p->root == 9 && p->fold); CHECK(p->patternCount == 1); }
+	CHECK(heard.state == Play::Playing); wait(120); shot("LF-studio"); press(key::B); CHECK(heard.state == Play::Stopped); tap(224, 229); shot("LG-mixer-works"); 
+	// from HELP, with the buttons alone
+	press(key::ZL); press(key::ZL); press(key::A); press(key::Select); tap(240, 156); wait(5); shot("LH-help"); press(key::X); shot("LI-ask"); press(key::A); press(key::X); press(key::Right); press(key::A, 60); shot("LJ-again");
+	{ int presses = 0; for (; presses < 60 && !(heard.state == Play::Playing); presses++) press(key::A, 20); for (; presses < 60; presses++) press(key::A, 25); } wait(30); shot("LK-buttons");
+	CHECK(have("MY FIRST SONG.cwp")); if (have("MY FIRST SONG.cwp")) whole(song("MY FIRST SONG")->patterns[0]);
+	press(key::B); press(key::B); boot(); wait(190); shot("LL-title-continue"); // a song exists: CONTINUE is back
+	// skipping, by stylus and by button, leaves a working studio; a taken name gets a number
+	tap(160, 200, 30); tap(190, 220, 60); tap(cx(0), 63); tap(296, 16); wait(5); shot("LM-skipped"); wait(120); tap(cx(5), 63); tap(300, 16); shot("LN-menu"); tap(80, 122); wait(130); press(key::B); CHECK(have("MY FIRST SONG 2.cwp")); if (have("MY FIRST SONG 2.cwp")) { auto p = song("MY FIRST SONG 2"); CHECK(p->patterns[0].drums[KICK][0] && p->patterns[0].drums[KICK][5]); }
+	press(key::Select); tap(240, 156); press(key::X, 60); press(key::A); press(key::Select); wait(120); press(key::Start); CHECK(heard.state == Play::Playing); press(key::B);
+	// a name that is taken asks first
+	press(key::Select); tap(240, 156); press(key::X, 20); press(key::Right); press(key::A, 60); for (int i = 0; i < 18; i++) press(key::A, 65); wait(130); nextName = "TWO MINUTES"; press(key::Right); press(key::A, 20); shot("LQ-named-again"); tap(160, 118, 40); shot("LR-replace"); press(key::A); press(key::B); shot("LS-kept");
+	{ auto p = song("TWO MINUTES"); CHECK(p->patterns[0].synth[0].at(0, 74) >= 0); } press(key::Select); tap(80, 122, 30); press(key::Right); press(key::A, 20); { auto p = song("TWO MINUTES"); CHECK(p->patterns[0].synth[0].at(0, 76) >= 0); whole(p->patterns[0]); }
+	// no sound, no card: the lesson can still be finished
+	audioOk = false; { std::string d = "rm -rf '" CHIPWAVE_ROOT "' && touch '" CHIPWAVE_ROOT "'"; CHECK(!system(d.c_str())); } boot(); wait(190); shot("LO-no-card"); heard = BlockInfo{}; tap(80, 114, 60); for (int i = 0; i < 24; i++) press(key::A, 65); shot("LP-silent"); CHECK(heard.state == Play::Stopped); audioOk = true;
 	}
 	if (fifth) {
 	auto down = [](uint32_t k) { Input i; i.down = i.repeat = i.held = k; frame(i); };

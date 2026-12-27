@@ -3,13 +3,16 @@
 A pocket chiptune studio for Nintendo 3DS and New Nintendo 3DS, by **Shaky Rattle Team**.
 Step sequencer, piano roll, mixer and song arranger, with every sound synthesised live.
 
-| Studio | Playing live | Mixer | Title | Music player | A song from a friend |
-|---|---|---|---|---|---|
-| ![Piano roll](docs/screenshot.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
+| First song | Studio | Playing live | Mixer | Title | Music player | A song from a friend |
+|---|---|---|---|---|---|---|
+| ![First song with Blip](docs/lesson.png) | ![Piano roll](docs/screenshot.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
 
 (Pictures rendered by the desktop harness.)
 
 Your guide is **Blip**, the little chip who shares tips on the top screen.
+
+**New to making music?** Tap MY FIRST SONG on the title screen, or HELP, then FIRST SONG. In about two minutes Blip helps you
+make a beat, chords and a melody, in the real studio. What you make is yours to save.
 
 - **Drums:** 12 sounds on a step grid, three loudness levels, tone and decay for each.
 - **Instruments:** up to 8 tracks, each with its own piano roll. 16 presets to start from, 8 waveforms, attack,
@@ -33,7 +36,8 @@ Your guide is **Blip**, the little chip who shares tips on the top screen.
   loops. Every round adds more, notes snap to the beat, and undo takes back one round.
   It learns whether you tap early or late. Press a pad or key near the bottom for loud, near the top for soft.
 - **Slides:** a note can bend in from the one before, in the piano roll or by dragging across the keys in JAM.
-- **Mixer:** a channel strip per track with fader, level meter, pan, echo, mute and solo. The echo follows the tempo. **Undo and redo:** the last 24 edits.
+- **Mixer:** a channel strip per track with fader, level meter, pan, echo, mute and solo. The echo follows the tempo.
+- **Undo and redo:** the last 24 edits.
 - **Autosave:** unsaved work is backed up a moment after you stop editing. If the battery dies or the app closes, Blip has
   your song at the next start. Your saved files are only changed when you save.
 
