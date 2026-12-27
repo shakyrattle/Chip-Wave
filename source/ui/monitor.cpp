@@ -184,7 +184,7 @@ const char* App::hint(char* b, int size) {
 	if (track == T_DRUMS) {
 		if (pat().empty()) return "FRESH PATTERN! TAP A STEP TO DROP A BEAT.";
 		static const char* tips[] = {"DRAG ALONG A ROW TO PAINT LOTS OF STEPS.", "TAP + BAR TO MAKE THIS PATTERN LONGER.",
-			"TAP THE TEMPO FOR SWING AND TIME SIGNATURE.", "OOPS? THE ARROW NEXT TO THE MENU UNDOES IT."};
+			"TAP THE TEMPO FOR SWING AND TIME SIGNATURE.", "OOPS? THE CURLED ARROWS UNDO AND REDO."};
 		return tips[turn % 4];
 	}
 	static const char* tips[] = {"TAP TO ADD A NOTE, DRAG SIDEWAYS TO STRETCH IT.", "TAP A NOTE TO REMOVE IT, DRAG IT TO MOVE IT.",

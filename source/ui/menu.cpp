@@ -60,8 +60,8 @@ void App::answer(bool yes) {
 		int gone = view;
 		audioStop();
 		proj.deletePattern(gone);
-		historyCount = 0; // snapshots refer to the old numbering
-		allDirty = dirty = true;
+		forgetHistory(); // snapshots refer to the old numbering
+		allDirty = touched();
 		view = gone < proj.patternCount ? gone : proj.patternCount - 1;
 		flush();
 		selectPattern(view);
@@ -232,10 +232,10 @@ void App::setMeter(int m) {
 	}
 	proj.meter = m;
 	for (int i = 0; i < MAX_PATTERNS; i++) proj.patterns[i].rebar(spare.patterns[i], proj.barSteps());
-	historyCount = 0; // the snapshots are in the old meter
+	forgetHistory(); // the snapshots are in the old meter
 	held.mode = Grab::None;
 	step = 0;
-	allDirty = dirty = true;
+	allDirty = touched();
 }
 
 void App::drawTiming() {
@@ -332,8 +332,8 @@ void App::setTranspose(int by) {
 	if (by == moved) return;
 	moved = by;
 	jumped = proj.transpose(spare.patterns, movedRoot, by);
-	historyCount = 0; // the snapshots are in the old key
-	allDirty = dirty = true;
+	forgetHistory(); // the snapshots are in the old key
+	allDirty = touched();
 	const int was = track;
 	for (track = T_LEAD; track < proj.tracks(); track++) { buildRows(); frameNotes(); buildRows(); showPitch(); }
 	track = was;
@@ -382,8 +382,8 @@ void App::pickPreset(int k) {
 		if (held.mode != Grab::None) drop();
 		flush();
 		proj.addSynth(k);
-		allDirty = dirty = true;
-		historyCount = 0; // older snapshots know nothing about this track
+		allDirty = touched();
+		forgetHistory(); // older snapshots know nothing about this track
 		track = proj.synths;
 		rowCount = 0;
 		frameNotes();
@@ -400,8 +400,8 @@ void App::removeTrack() {
 	audioStop();
 	proj.removeSynth(track - 1);
 	for (int i = track - 1; i + 1 < SYNTHS; i++) { pitchOf[i] = pitchOf[i + 1]; lowOf[i] = lowOf[i + 1]; }
-	historyCount = 0;
-	allDirty = dirty = true;
+	forgetHistory();
+	allDirty = touched();
 	menuOpen = false;
 	rowCount = 0;
 	selectTrack(track > proj.synths ? proj.synths : track);
@@ -440,7 +440,7 @@ void App::drawMenu() {
 		char by[NAME_LEN + 8];
 		snprintf(by, sizeof by, proj.artist[0] ? "BY %s" : "NO ARTIST YET", proj.artist);
 		text(16, 58, by, proj.artist[0] ? pal::inkSoft : pal::grey);
-		const char* st = !cardOk ? "NO SD CARD" : dirty ? "UNSAVED CHANGES" : savedAs[0] ? "SAVED" : "NOT SAVED YET";
+		const char* st = !cardOk ? "NO SD CARD" : dirty ? unkept ? "UNSAVED CHANGES" : "NOT SAVED, BACKUP KEPT" : savedAs[0] ? "SAVED" : "NOT SAVED YET";
 		text(304 - textW(st), 44, st, !cardOk || dirty ? pal::coral : pal::inkSoft);
 		struct Item { const char* label; int icon; Color c; };
 		static const Item items[] = {

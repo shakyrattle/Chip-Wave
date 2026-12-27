@@ -168,6 +168,71 @@ bool replaceFile(const char* fresh, const char* path) {
 	return true;
 }
 
+// "CWBK", the name of the project's own file, then the same bytes as a .cwp
+static const char* const BACKUP_PATH = CHIPWAVE_ROOT "/ChipWave/backup.dat";
+static const char* const BACKUP_TEMP = CHIPWAVE_ROOT "/ChipWave/backup.tmp";
+static const char* const BACKUP_OLD = CHIPWAVE_ROOT "/ChipWave/backup.dat.old"; // replaceFile makes it for a moment
+static constexpr size_t BACKUP_HEAD = 4 + NAME_LEN + 1;
+static uint8_t* backupData = nullptr;
+static size_t backupSize = 0, backupAt = 0;
+static FILE* backupFile = nullptr;
+
+static void backupEnd() {
+	if (backupFile) fclose(backupFile);
+	free(backupData);
+	backupFile = nullptr;
+	backupData = nullptr;
+}
+bool backupBusy() { return backupFile; }
+bool backupStart(const Project& p, const char* savedAs) {
+	backupEnd();
+	if (!ready() || !(backupData = static_cast<uint8_t*>(malloc(BACKUP_HEAD + MAX_FILE_SIZE)))) return false;
+	memset(backupData, 0, BACKUP_HEAD);
+	memcpy(backupData, "CWBK", 4);
+	snprintf(reinterpret_cast<char*>(backupData + 4), NAME_LEN + 1, "%s", savedAs);
+	backupSize = BACKUP_HEAD + projectEncode(p, backupData + BACKUP_HEAD);
+	backupAt = 0;
+	backupFile = fopen(BACKUP_TEMP, "wb");
+	if (!backupFile) backupEnd();
+	return backupFile;
+}
+Backup backupPump(size_t bytes) {
+	if (!backupFile) return Backup::Failed;
+	if (bytes > backupSize - backupAt) bytes = backupSize - backupAt;
+	bool ok = fwrite(backupData + backupAt, 1, bytes, backupFile) == bytes;
+	backupAt += bytes;
+	if (ok && backupAt < backupSize) return Backup::Busy;
+	ok = fclose(backupFile) == 0 && ok;
+	backupFile = nullptr;
+	backupEnd();
+	if (ok && replaceFile(BACKUP_TEMP, BACKUP_PATH)) return Backup::Done;
+	remove(BACKUP_TEMP);
+	return Backup::Failed;
+}
+void backupDrop() {
+	backupEnd();
+	remove(BACKUP_TEMP);
+	remove(BACKUP_PATH);
+	remove(BACKUP_OLD);
+}
+FileResult backupLoad(Project& out, char (&savedAs)[NAME_LEN + 1]) {
+	savedAs[0] = 0;
+	if (!ready()) return FileResult::NoCard;
+	FILE* f = fopen(BACKUP_PATH, "rb");
+	if (!f) f = fopen(BACKUP_OLD, "rb"); // the power went between the two renames
+	if (!f) return FileResult::IoError;
+	uint8_t* data = static_cast<uint8_t*>(malloc(BACKUP_HEAD + MAX_FILE_SIZE + 1));
+	const size_t n = data ? fread(data, 1, BACKUP_HEAD + MAX_FILE_SIZE + 1, f) : 0;
+	fclose(f);
+	const FileResult r = n > BACKUP_HEAD && !memcmp(data, "CWBK", 4) ? projectDecode(data + BACKUP_HEAD, n - BACKUP_HEAD, out) : FileResult::Corrupt;
+	if (r == FileResult::Ok) {
+		snprintf(savedAs, sizeof savedAs, "%.*s", NAME_LEN, reinterpret_cast<const char*>(data + 4));
+		if (strchr(savedAs, '/') || !exists(savedAs)) savedAs[0] = 0;
+	}
+	free(data);
+	return r;
+}
+
 static bool readText(const char* path, char* out, int size) {
 	FILE* f = fopen(path, "rb");
 	if (!f) return false;

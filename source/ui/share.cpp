@@ -242,20 +242,6 @@ void App::linkKeys(uint32_t down, uint32_t rep) {
 }
 
 // --- pictures
-static void cartridge(float x, float y, const char* song, const char* artist, Color c, int w = 150, int h = 84) {
-	blob(x + 4, y + 5, w, h, 5, fade(pal::ink, 0.3f));
-	blob(x, y, w, h, 5, pal::ink);
-	blob(x + 2, y + 2, w - 4, h - 4, 4, c);
-	gfx::rect(x + 8, y + 5, w - 16, 1, fade(pal::white, 0.7f));
-	for (int i = 0; i < 5; i++) gfx::rect(x + w / 2 - 34 + i * 15, y + h - 9, 8, 7, pal::lemon); // contacts
-	blob(x + 9, y + 11, w - 18, h - 28, 3, pal::ink);
-	blob(x + 10, y + 12, w - 20, h - 30, 2, pal::paper);
-	textC(x + w / 2, y + 18, song, pal::ink);
-	char b[NAME_LEN + 8];
-	snprintf(b, sizeof b, artist[0] ? "BY %s" : "%s", artist);
-	textC(x + w / 2, y + 31, b, pal::inkSoft);
-	if (h > 70) for (int i = 0; i < 24; i++) gfx::rect(x + w / 2 - 48 + i * 4, y + 53 - (i * 7 + ticks / 6) % 9, 3, 3, i % 2 ? pal::violet : pal::pink);
-}
 
 void App::drawLinkTop() {
 	const int t = showTime;
@@ -302,7 +288,7 @@ void App::drawLinkTop() {
 		if (linkSend) {
 			scenery::chip(173, ground + 8 - (hop ? 6 : 0), 3, hop, false);
 			const float rise = scenery::easeOutBack(t / 24.0f), melt = 1 - showUp;
-			if (melt > 0.02f) cartridge(125, 250 - rise * 162 + sinf(t * 0.1f) * 3, proj.name, proj.artist, pal::violet, 150, 60);
+			if (melt > 0.02f) scenery::cartridge(125, 250 - rise * 162 + sinf(t * 0.1f) * 3, proj.name, proj.artist, pal::violet, 150, 60);
 		}
 		for (int i = 0; i < 18; i++) {
 			const float along = float((t * 3 + i * 23) % 414) / 414;
@@ -353,7 +339,7 @@ void App::drawLinkTop() {
 		scenery::box(200, 160, 1, true);
 		const float up = scenery::easeOutBack(o / 30.0f);
 		scenery::confetti(o);
-		cartridge(125, 170 - up * 100 + (o > 40 ? sinf(o * 0.07f) * 3 : 0), transfer.song(), transfer.artist(), pal::mint);
+		scenery::cartridge(125, 170 - up * 100 + (o > 40 ? sinf(o * 0.07f) * 3 : 0), transfer.song(), transfer.artist(), pal::mint);
 		snprintf(b, sizeof b, "A SONG FROM %s", you);
 		scenery::banner("YOU GOT A SONG!", b);
 		if (o < 10) gfx::rect(0, 0, 400, 240, fade(pal::white, 1 - o / 10.0f));
@@ -377,7 +363,7 @@ void App::drawLinkBottom() {
 	switch (show) {
 	case Show::Look:
 		if (linkSend) {
-			cartridge(85, 50 + sinf(ticks * 0.05f) * 4, proj.name, proj.artist, pal::violet);
+			scenery::cartridge(85, 50 + sinf(ticks * 0.05f) * 4, proj.name, proj.artist, pal::violet);
 			textC(160, 158, "ON THE OTHER 3DS, OPEN CHIP WAVE,", pal::ink);
 			textC(160, 171, "TAP LOAD PROJECT, THEN RECEIVE.", pal::ink);
 			textC(160, 187, "HOLD THE TWO CLOSE TOGETHER.", pal::inkSoft);
@@ -419,7 +405,7 @@ void App::drawLinkBottom() {
 				const int k = (ticks / 7 + i) % 4;
 				textC(160, 46 + i * 12, "^", k == 3 ? pal::coral : pal::lilac, 2);
 			}
-			cartridge(85, 100 + cartY, proj.name, proj.artist, mine ? pal::pink : pal::violet);
+			scenery::cartridge(85, 100 + cartY, proj.name, proj.artist, mine ? pal::pink : pal::violet);
 			if (cartY < -70 || act) { launchSong(); return; }
 			if (!mine) textC(160, 192, "SLIDE IT UP TO SEND!", pal::ink);
 		} else {
@@ -429,7 +415,7 @@ void App::drawLinkBottom() {
 		}
 		break;
 	case Show::Fly: {
-		if (linkSend && showTime < 14) cartridge(85, 100 + cartY - showTime * showTime * 1.4f, proj.name, proj.artist, pal::pink);
+		if (linkSend && showTime < 14) scenery::cartridge(85, 100 + cartY - showTime * showTime * 1.4f, proj.name, proj.artist, pal::pink);
 		card(6, 74, 308, 88, pal::paper, pal::inkSoft);
 		for (int i = 0; i < 5; i++) gfx::rect(14, 98 + i * 10, 292, 1, pal::lilac); // the song writes itself on a stave
 		static const uint8_t tune[] = {4, 2, 3, 1, 0, 2, 5, 3, 4, 6, 5, 3, 1, 2, 0, 1};

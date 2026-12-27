@@ -129,14 +129,15 @@ static void shot(const char* name) { // both screens stacked at 2x
 	for (int s = 0; s < 2; s++) { int w = s ? 320 : 400, dx = s ? 80 : 0, dy = s ? 488 : 0; for (int y = 0; y < 480; y++) for (int x = 0; x < w * 2; x++) c[(y + dy) * 800 + x + dx] = fb[s][y / 2 * w + x / 2]; }
 	png((out + "/" + name + ".png").c_str(), c.data(), 800, 968);
 }
-static void boot() { updater::st = {}; delete app; delete engine; engine = new Engine; app = new App; app->askName = [](char* n, int size, const char*, bool) { snprintf(n, size, "%s", nextName); return true; }; app->start(); }
+static bool crashed = false; // the next start finds the backup that was left
+static void boot() { if (!crashed) storage::backupDrop(); updater::st = {}; delete app; delete engine; engine = new Engine; app = new App; app->askName = [](char* n, int size, const char*, bool) { snprintf(n, size, "%s", nextName); return true; }; app->start(); }
 static bool have(const char* f) { struct stat st; return !stat((std::string(CHIPWAVE_ROOT "/ChipWave/") + f).c_str(), &st); }
 static int cx(int s) { return 60 + s * 16 + s / 4 * 2; } // middle of a drum step
 #define CHECK(c) do { bool k = (c); printf("%s  %s\n", k ? "ok  " : "FAIL", #c); bad += !k; } while (0)
 
 // Random buttons and touches. Usage: shots --monkey <seed> <frames>, one working directory per run.
 static int monkey(int seed, int frames) {
-	paint = false; srand(seed); projectDemo(friendSong, 4); if (seed > 2) newest = "0.11"; if (seed == 4) breakAt = 0.6f; radio = seed % 4; vanish = seed == 2; boot();
+	paint = false; crashed = true; srand(seed); projectDemo(friendSong, 4); if (seed > 2) newest = "0.12"; if (seed == 4) breakAt = 0.6f; radio = seed % 4; vanish = seed == 2; boot();
 	for (int i = 0; i < frames; i++) {
 		Input in; in.down = in.repeat = (rand() % 6) ? 0 : 1u << (rand() % 32);
 		if (rand() % 3) { in.touching = true; in.tx = rand() % 320; in.ty = rand() % 240; }
@@ -213,13 +214,13 @@ int main(int argc, char** argv) {
 	press(key::ZR); shot("14-mixer"); press(key::ZR); wait(100); shot("15-song-auto");
 	tap(60, 69); tap(60, 69, 5); shot("16-song-arranged");
 	press(key::Start); CHECK(heard.state == Play::Playing); CHECK(heard.pattern == 0); wait(40); press(key::B);
-	press(key::ZR); tap(249, 16); wait(120); shot("17-pattern-2"); tap(222, 16); shot("18-patterns"); tap(120, 180); wait(5); shot("19-pattern-copied"); wait(110);
+	press(key::ZR); tap(216, 16); wait(120); shot("17-pattern-2"); tap(192, 16); shot("18-patterns"); tap(120, 180); wait(5); shot("19-pattern-copied"); wait(110);
 	tap(277, 180); shot("20-delete"); press(key::Right); press(key::A); press(key::B);
 	press(key::Select); tap(80, 90); shot("20b-menu"); tap(80, 122); shot("21-saved"); CHECK(have("MY TUNE.cwp")); CHECK(!have("MY TUNE.tmp"));
 	{ auto p = saved("MY TUNE"); CHECK(!strcmp(p->artist, "NEON FOX")); CHECK(p->patternCount == 2); CHECK(p->patterns[0].bars == 2); { int kicks = 0; for (int i = 0; i < 16; i++) kicks += p->patterns[0].drums[KICK][i] != 0; CHECK(kicks == 16); } CHECK(p->patterns[0].drums[SNARE][4]); CHECK(p->patterns[0].synth[0].count >= 5); }
 	tap(240, 156); shot("22-help1"); press(key::Right); shot("23-help2"); press(key::Right); shot("24-help3"); press(key::Right); shot("25-help4"); press(key::B);
 	// --- undo
-	press(key::B); press(key::A); press(key::Select); tap(240, 176); shot("26-leave-unsaved"); press(key::A); press(key::B); tap(280, 16); press(key::Select); tap(240, 176);
+	press(key::B); press(key::A); press(key::Select); tap(240, 176); shot("26-leave-unsaved"); press(key::A); press(key::B); tap(242, 16); press(key::Select); tap(240, 176);
 	press(key::Right); press(key::A, 40); shot("27-title-continue");
 	// --- player
 	tap(160, 158, 30); shot("28-player"); tap(100, 78, 90); wait(300); shot("29-player-playing"); CHECK(heard.state == Play::Playing); CHECK(heard.song);
@@ -250,7 +251,7 @@ int main(int argc, char** argv) {
 	for (int i = 0; i < 4; i++) { tap(74, 67); press(key::B); tap(300, 40, 20); tap(48 + i * 74, 174, 30); } wait(120); shot("60-nine-tracks"); press(key::ZR); wait(30); shot("61-mixer-nine");
 	tap(125, 167); tap(159, 126); tap(193, 185); tap(68, 64); press(key::Left); press(key::Up); press(key::Up); wait(60);
 	tap(227, 100, 5); tap(227, 100); tap(261, 150); tap(295, 95); tap(295, 95, 40); tap(295, 150, 5); tap(295, 150); shot("62-mixer-moved"); press(key::ZL); press(key::ZL);
-	tap(162, 16); shot("63-timing"); tap(62, 107); tap(120, 146); shot("64-three-four"); tap(290, 107); shot("65-twelve-eight"); press(key::B, 30); wait(110); press(key::L, 5); shot("66-roll-12-8");
+	tap(130, 16); shot("63-timing"); tap(62, 107); tap(120, 146); shot("64-three-four"); tap(290, 107); shot("65-twelve-eight"); press(key::B, 30); wait(110); press(key::L, 5); shot("66-roll-12-8");
 	for (int i = 0; i < 9; i++) press(key::R, 3); for (int i = 0; i < 9; i++) press(key::L, 3); 
 	press(key::Select); nextName = "WALTZ"; tap(80, 90); tap(80, 122); wait(120); { auto p = saved("WALTZ"); CHECK(p->synths == 8); CHECK(p->mix[3].volume == 0); CHECK(p->mix[4].volume == 5); CHECK(p->mix[5].mute); CHECK(p->mix[1].pan == 10); CHECK(p->mix[0].volume == 10); CHECK(p->mix[6].volume == 8); CHECK(p->mix[7].volume == 2); CHECK(p->mix[8].volume == 8); CHECK(p->barSteps() == 24); CHECK(p->root == 2 || p->root == 1); CHECK(p->scale == 2); CHECK(p->swing > 0); int out = 0, n = 0; for (int i = 0; i < p->patterns[0].synth[0].count; i++) { n++; out += !p->inScale(p->patterns[0].synth[0].notes[i].pitch); } CHECK(n == 6); CHECK(!out); }
 	// --- removing a track, deleting a project
@@ -262,7 +263,7 @@ int main(int argc, char** argv) {
 	tap(100, 78); shot("73-delete-ask"); press(key::A); CHECK(have("WALTZ.cwp")); tap(100, 78); press(key::Right); press(key::A, 20); shot("74-deleted"); CHECK(!have("WALTZ.cwp")); CHECK(have("KEEPER.cwp"));
 	// --- the waltz demo
 	boot(); wait(190); tap(240, 40, 40); tap(296, 150); tap(100, 182, 60); wait(110); shot("75-waltz-drums"); press(key::X); press(key::R); press(key::Start); wait(130); shot("76-waltz-flute"); press(key::ZR); shot("76a-dorian-piano"); press(key::ZL); press(key::ZR); press(key::ZR); wait(40); shot("76b-waltz-mixer"); press(key::B);
-	tap(222, 16); for (int i = 0; i < 40; i++) tap(120, 180, 2); tap(147, 219); wait(120); shot("77-many-patterns"); for (int i = 0; i < 3; i++) tap(297, 60); wait(30); shot("78-scrolled-up");
+	tap(192, 16); for (int i = 0; i < 40; i++) tap(120, 180, 2); tap(147, 219); wait(120); shot("77-many-patterns"); for (int i = 0; i < 3; i++) tap(297, 60); wait(30); shot("78-scrolled-up");
 	// --- generators
 	boot(); wait(190); tap(80, 40, 40); wait(120); tap(140, 207, 30); shot("80-beat-generator"); tap(270, 52); tap(103, 118); tap(119, 220); shot("81-trap"); tap(199, 220); wait(60); CHECK(heard.state == Play::Playing); shot("82-listening"); tap(278, 220, 10); CHECK(heard.state == Play::Playing); wait(110); shot("83-beat-kept"); press(key::B);
 	tap(140, 207, 30); tap(196, 52); tap(136, 118); tap(40, 220, 30); // changed, then cancelled
@@ -272,7 +273,7 @@ int main(int argc, char** argv) {
 	press(key::R); press(key::L); press(key::L); press(key::L); // back to the drums
 	press(key::Select); nextName = "MADE"; tap(80, 90); tap(80, 122); wait(120); { auto p = saved("MADE"); const Pattern& q = p->patterns[0]; CHECK(q.bars == 3); int claps = 0; for (int s = 0; s < q.steps(); s++) claps += q.drums[CLAP][s] != 0; CHECK(claps); CHECK(q.drums[SHAKER][0] == 0); CHECK(q.synth[0].count > 20); CHECK(q.synth[1].count == 0); CHECK(q.synth[2].count >= 4); CHECK(p->scale); CHECK(p->root == 9); CHECK(!p->artist[0]); }
 	nextName = "DUO"; tap(240, 90, 30); shot("92-artist-menu"); tap(80, 122); wait(5); nextName = "MADE"; { auto p = saved("MADE"); CHECK(!strcmp(p->artist, "DUO")); }
-	press(key::B); for (int i = 0; i < 3; i++) tap(280, 16); wait(120); press(key::Select); nextName = "UNMADE"; tap(80, 90); tap(80, 122); wait(120); { auto p = saved("UNMADE"); const Pattern& q = p->patterns[0]; int n = 0; for (int d = 0; d < DRUMS; d++) for (int s = 0; s < q.steps(); s++) n += q.drums[d][s] != 0; CHECK(n == 0); CHECK(q.bars == 1); CHECK(!q.synth[0].count); CHECK(!q.synth[2].count); }
+	press(key::B); for (int i = 0; i < 3; i++) tap(242, 16); wait(120); press(key::Select); nextName = "UNMADE"; tap(80, 90); tap(80, 122); wait(120); { auto p = saved("UNMADE"); const Pattern& q = p->patterns[0]; int n = 0; for (int d = 0; d < DRUMS; d++) for (int s = 0; s < q.steps(); s++) n += q.drums[d][s] != 0; CHECK(n == 0); CHECK(q.bars == 1); CHECK(!q.synth[0].count); CHECK(!q.synth[2].count); }
 	// --- rearranging a song by hand: 1 2 3 4 5 3 4 2 1
 	boot(); wait(190); tap(240, 40, 40); tap(100, 130, 60); tap(280, 229); wait(110); carry(24, 69, 96, 69, false); shot("90-carrying"); wait(8); shot("91-dropped");
 	carry(276, 69, 24, 96); // last of the first row to the second row
@@ -297,15 +298,29 @@ int main(int argc, char** argv) {
 	tap(90, 216, 60); shot("C8-opened"); { nextName = "GIFT COPY"; press(key::Select); tap(80, 90); tap(80, 122); wait(10); auto g = saved("GIFT COPY"); CHECK(g->bpm == 156); press(key::B); } { auto p = saved("PIXEL CHASE"); CHECK(!strcmp(p->artist, "SHAKY RATTLE TEAM")); CHECK(p->bpm == 156); } CHECK(heard.state == Play::Stopped);
 	press(key::B); vanish = true; press(key::Select); tap(80, 156); tap(160, 60, 40); wait(320); shot("D0-lost"); vanish = false; radio = false; press(key::A, 40); shot("D1-no-wireless"); radio = true; press(key::B, 30); CHECK(!have("PIXEL CHASE 2.cwp"));
 	}
+	if (third) { // --- backup and redo
+	auto lose = [] { crashed = true; boot(); crashed = false; wait(190); }; // the battery dies: nothing gets a chance to tidy up
+	auto kicks = [](const Project& p) { int n = 0; for (int i = 0; i < 16; i++) n += p.patterns[0].drums[KICK][i] != 0; return n; };
+	boot(); wait(190); CHECK(!have("backup.dat")); nextName = "LOST ONE"; tap(80, 40, 40); press(key::Select); tap(80, 90); press(key::B); drag(cx(0), 63, cx(7), 63); wait(30); CHECK(!have("backup.dat")); wait(160); CHECK(have("backup.dat")); CHECK(!have("backup.tmp"));
+	press(key::Select); shot("G0-backed-up"); press(key::B); lose(); shot("G1-found"); wait(100); shot("G2-pulled-in"); tap(60, 214, 10); shot("G3-really"); CHECK(have("backup.dat")); tap(220, 214, 30); shot("G4-got-it"); wait(60); shot("G5-open-again"); wait(60); CHECK(have("backup.dat"));
+	press(key::Select); tap(80, 122); wait(20); CHECK(!have("backup.dat")); { auto p = saved("LOST ONE"); CHECK(kicks(*p) == 8); } press(key::B); // saved, so the backup is gone
+	tap(cx(12), 63, 5); app->quit(); lose(); CHECK(have("backup.dat")); shot("G6-has-saved-version"); press(key::A, 90); press(key::Select); tap(80, 122); wait(10); CHECK(!have("backup.dat")); { auto p = saved("LOST ONE"); CHECK(kicks(*p) == 9); } press(key::B); // closed from HOME at once; saving asks nothing
+	tap(cx(13), 63, 200); lose(); tap(60, 214, 10); tap(60, 214, 30); shot("G7-bye"); wait(60); CHECK(!have("backup.dat")); lose(); shot("G8-title"); { auto p = saved("LOST ONE"); CHECK(kicks(*p) == 9); }
+	{ FILE* f = fopen(CHIPWAVE_ROOT "/ChipWave/backup.dat", "wb"); fwrite("CWBKjunk", 1, 8, f); fclose(f); } lose(); tap(160, 114, 60); // a broken one is passed over
+	auto now = [&] { press(key::Select); tap(80, 122); wait(130); press(key::B); return kicks(*saved("LOST ONE")); };
+	tap(cx(12), 63); tap(cx(0), 63); CHECK(now() == 7); tap(242, 16); CHECK(now() == 8); tap(242, 16); CHECK(now() == 9); shot("G9-can-redo"); tap(270, 16); CHECK(now() == 8); tap(270, 16); CHECK(now() == 7); tap(270, 16); CHECK(now() == 7);
+	tap(242, 16); tap(cx(5), 63); CHECK(now() == 7); tap(270, 16); CHECK(now() == 7); tap(242, 16); tap(242, 16); CHECK(now() == 9); // a new edit ends redo, undo still works
+	tap(cx(15), 63, 200); CHECK(have("backup.dat")); press(key::Select); tap(240, 176); press(key::Right); press(key::A, 40); CHECK(!have("backup.dat")); // left on purpose
+	}
 	if (third) { // --- updating
 	auto file = [] { static char t[192]; t[0] = 0; storage::readSettings(t, sizeof t); return std::string(t); }; auto rewrite = [&](const char* s) { storage::writeSettings(s); };
 	vanish = false; radio = true; looks = 0;
 	rewrite("1 0 1 1 1 1\nartist NEON FOX\n"); newest = "0.9"; boot(); wait(200); shot("E0-hello"); CHECK(looks == 1); CHECK(file().find("version " CHIPWAVE_VERSION) != std::string::npos); boot(); wait(300); CHECK(looks == 1); shot("E1-title-quiet"); // once a day
-	{ int d = int(time(nullptr) / 86400); std::string s = "1 0 1 1 1 1\nartist NEON FOX\nupdates 1 " + std::to_string(d - 1) + " \nversion " CHIPWAVE_VERSION "\n"; rewrite(s.c_str()); } newest = "0.11"; boot(); wait(300); shot("E2-news"); CHECK(looks == 2); CHECK(file().find(" 0.11\n") != std::string::npos); boot(); wait(200); CHECK(looks == 2);
+	{ int d = int(time(nullptr) / 86400); std::string s = "1 0 1 1 1 1\nartist NEON FOX\nupdates 1 " + std::to_string(d - 1) + " \nversion " CHIPWAVE_VERSION "\n"; rewrite(s.c_str()); } newest = "0.12"; boot(); wait(300); shot("E2-news"); CHECK(looks == 2); CHECK(file().find(" 0.12\n") != std::string::npos); boot(); wait(200); CHECK(looks == 2);
 	press(key::Up); press(key::A, 30); shot("E3-looking"); wait(140); shot("E4-found"); CHECK(looks == 3); wait(60); press(key::A, 18); shot("E5-countdown"); wait(50); shot("E6-lift-off"); CHECK(installs == 1);
 	tap(60, 130, 3); tap(170, 130, 3); tap(290, 130, 4); shot("E7-play-along"); press(key::B, 30); wait(80); shot("E8-higher"); wait(170); shot("E9-space"); for (int i = 0; i < 900 && alive; i++) { frame(); if (i == 120) shot("F0-nearly"); if (i == 330) shot("F1-moon"); } CHECK(!alive); CHECK(app->restart);
-	newest = "0.10"; rewrite("1 0 1 1 1 1\nartist NEON FOX\nupdates 1 1 0.9\nversion 0.9\n"); boot(); wait(200); tap(50, 200, 30); shot("F2-settings"); tap(266, 220, 30); wait(100); shot("F3-newest"); tap(262, 178); tap(160, 218, 30); press(key::B, 30); CHECK(file().find("updates 0 ") != std::string::npos); looks = 0; boot(); wait(300); CHECK(!looks);
-	trouble = "GITHUB DIDN'T ANSWER. CHECK WI-FI AND THE CLOCK."; tap(50, 200, 30); tap(266, 220, 30); wait(100); shot("F4-trouble"); trouble = ""; newest = "0.11"; breakAt = 0.5f; press(key::A, 200); press(key::A, 300); shot("F5-broke"); press(key::B, 30); press(key::B, 30); shot("F6-back"); breakAt = 2;
+	newest = CHIPWAVE_VERSION; rewrite("1 0 1 1 1 1\nartist NEON FOX\nupdates 1 1 0.9\nversion 0.9\n"); boot(); wait(200); tap(50, 200, 30); shot("F2-settings"); tap(266, 220, 30); wait(100); shot("F3-newest"); tap(262, 178); tap(160, 218, 30); press(key::B, 30); CHECK(file().find("updates 0 ") != std::string::npos); looks = 0; boot(); wait(300); CHECK(!looks);
+	trouble = "GITHUB DIDN'T ANSWER. CHECK WI-FI AND THE CLOCK."; tap(50, 200, 30); tap(266, 220, 30); wait(100); shot("F4-trouble"); trouble = ""; newest = "0.12"; breakAt = 0.5f; press(key::A, 200); press(key::A, 300); shot("F5-broke"); press(key::B, 30); press(key::B, 30); shot("F6-back"); breakAt = 2;
 	{ std::string d = "rm -rf '" CHIPWAVE_ROOT "' && touch '" CHIPWAVE_ROOT "'"; CHECK(!system(d.c_str())); } boot(); wait(500); CHECK(alive); // no card: still fine
 	}
 	printf("max draws per frame: %d\n", maxDraws); CHECK(maxDraws < 4000);

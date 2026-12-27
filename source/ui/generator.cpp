@@ -73,11 +73,8 @@ void App::closeGenerator(bool keep) {
 		clampView();
 		return;
 	}
-	history[historyTop].pattern = view; // one undo step brings back what was there
-	history[historyTop].data = genBase;
-	historyTop = (historyTop + 1) % UNDO;
-	if (historyCount < UNDO) historyCount++;
-	dirty = true;
+	remember(view, genBase); // one undo step brings back what was there
+	touched();
 	if (track != T_DRUMS) { frameNotes(); buildRows(); showPitch(); }
 	toast(track == T_DRUMS ? "NEW BEAT ADDED!" : "NEW NOTES ADDED!", pal::mint);
 }

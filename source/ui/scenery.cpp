@@ -1,5 +1,7 @@
 #include "scenery.h"
+#include "../core/project.h"
 #include <cmath>
+#include <cstdio>
 
 namespace scenery {
 using namespace ui;
@@ -76,6 +78,20 @@ void banner(const char* big, const char* small) {
 	card(200 - w / 2, 10, w, 44, pal::paper, pal::violet, 6);
 	textShadow(200 - a / 2, 18, big, pal::ink, pal::pink, 2);
 	textC(200, 38, small, pal::inkSoft);
+}
+void cartridge(float x, float y, const char* song, const char* artist, Color c, int w, int h) {
+	blob(x + 4, y + 5, w, h, 5, fade(pal::ink, 0.3f));
+	blob(x, y, w, h, 5, pal::ink);
+	blob(x + 2, y + 2, w - 4, h - 4, 4, c);
+	gfx::rect(x + 8, y + 5, w - 16, 1, fade(pal::white, 0.7f));
+	for (int i = 0; i < 5; i++) gfx::rect(x + w / 2 - 34 + i * 15, y + h - 9, 8, 7, pal::lemon); // contacts
+	blob(x + 9, y + 11, w - 18, h - 28, 3, pal::ink);
+	blob(x + 10, y + 12, w - 20, h - 30, 2, pal::paper);
+	textC(x + w / 2, y + 18, song, pal::ink);
+	char b[NAME_LEN + 8];
+	snprintf(b, sizeof b, artist[0] ? "BY %s" : "%s", artist);
+	textC(x + w / 2, y + 31, b, pal::inkSoft);
+	if (h > 70) for (int i = 0; i < 24; i++) gfx::rect(x + w / 2 - 48 + i * 4, y + 53 - (i * 7 + ticks / 6) % 9, 3, 3, i % 2 ? pal::violet : pal::pink);
 }
 float easeOutBack(float t) {
 	if (t <= 0) return 0;

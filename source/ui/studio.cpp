@@ -51,34 +51,35 @@ void App::drawStudio() {
 
 void App::drawHeader() {
 	bool isPlaying = now.state == Play::Playing;
-	if (button(3, 3, 40, 26, isPlaying ? pal::pink : pal::coral, nullptr, isPlaying ? S_PAUSE : S_PLAY)) playPause();
-	if (button(46, 3, 26, 26, pal::paper, nullptr, S_STOP)) stop();
-	if (button(75, 3, 42, 26, songMode ? pal::mint : pal::paper, songMode ? "SONG" : "LOOP", -1, songMode ? Selected : Normal)) {
+	if (button(3, 3, 34, 26, isPlaying ? pal::pink : pal::coral, nullptr, isPlaying ? S_PAUSE : S_PLAY)) playPause();
+	if (button(39, 3, 22, 26, pal::paper, nullptr, S_STOP)) stop();
+	if (button(63, 3, 38, 26, songMode ? pal::mint : pal::paper, songMode ? "SONG" : "LOOP", -1, songMode ? Selected : Normal)) {
 		setSongMode(!songMode);
 		toast(songMode ? "PLAYS THE WHOLE SONG" : "LOOPS THIS PATTERN", pal::mint);
 	}
 
 	// tempo, time signature, swing and metronome all live behind this one
 	char b[16];
-	const bool open = button(124, 3, 56, 26, pal::aqua, nullptr);
-	const int sink = startedIn(124, 3, 56, 26) ? 2 : 0;
+	const bool open = button(105, 3, 50, 26, pal::aqua, nullptr);
+	const int sink = startedIn(105, 3, 50, 26) ? 2 : 0;
 	snprintf(b, sizeof b, "%d BPM", proj.bpm);
-	textC(152.5f, 8 + sink, b, pal::ink);
+	textC(130.5f, 8 + sink, b, pal::ink);
 	snprintf(b, sizeof b, "%d/%d", METER[proj.meter].beats, METER[proj.meter].unit);
-	textC(152.5f, 18 + sink, b, pal::ink);
-	if (metronome) gfx::rect(171, 19 + sink, 4, 4, isPlaying && now.step % bar() % proj.beatSteps() == 0 ? pal::white : pal::coral);
+	textC(130.5f, 18 + sink, b, pal::ink);
+	if (metronome) gfx::rect(147, 19 + sink, 4, 4, isPlaying && now.step % bar() % proj.beatSteps() == 0 ? pal::white : pal::coral);
 	if (open) openMenu(Page::Timing);
 
 	int n = proj.patternCount;
-	if (button(187, 3, 20, 26, pal::paper, "<", -1, view ? Normal : Dim) && view) selectPattern(view - 1);
+	if (button(159, 3, 18, 26, pal::paper, "<", -1, view ? Normal : Dim) && view) selectPattern(view - 1);
 	bool waiting = isPlaying && !now.song && now.queued != now.pattern && ticks / 8 % 2;
 	snprintf(b, sizeof b, "%d", view + 1);
-	if (button(209, 3, 28, 26, waiting ? pal::white : patternColor(view), b)) openMenu(Page::Patterns);
+	if (button(179, 3, 26, 26, waiting ? pal::white : patternColor(view), b)) openMenu(Page::Patterns);
 	bool last = view == n - 1;
-	if (button(239, 3, 20, 26, pal::paper, last ? "+" : ">")) last ? addPattern(false) : selectPattern(view + 1);
+	if (button(207, 3, 18, 26, pal::paper, last ? "+" : ">")) last ? addPattern(false) : selectPattern(view + 1);
 
-	if (button(266, 3, 24, 26, pal::paper, nullptr, S_UNDO, historyCount ? Normal : Dim)) undo();
-	if (button(293, 3, 24, 26, pal::paper, nullptr, S_MENU)) openMenu(Page::Main);
+	if (button(229, 3, 26, 26, pal::paper, nullptr, S_UNDO, historyCount ? Normal : Dim)) undo();
+	if (button(257, 3, 26, 26, pal::paper, nullptr, S_REDO, redoCount ? Normal : Dim)) redo();
+	if (button(288, 3, 29, 26, pal::paper, nullptr, S_MENU)) openMenu(Page::Main);
 }
 
 void App::drawTracks() {
@@ -446,6 +447,7 @@ void App::shiftOctave(int dir) {
 	if (held.mode != Grab::None) drop();
 	const int t = track - 1;
 	if (!proj.shiftOctave(t, dir)) { toast(dir > 0 ? "THE HIGHEST NOTE CAN'T GO UP" : "THE LOWEST NOTE CAN'T GO DOWN", pal::peach); return; }
+	redoCount = 0;
 	for (int i = 0; i < historyCount; i++) { // keep undo in step
 		NoteList& l = history[(historyTop + UNDO - 1 - i) % UNDO].data.synth[t];
 		for (int k = 0; k < l.count; k++) {
@@ -461,7 +463,7 @@ void App::shiftOctave(int dir) {
 	buildRows();
 	pitch() = rows[rowOf(pitch())];
 	showPitch();
-	allDirty = dirty = true;
+	allDirty = touched();
 	toast(dir > 0 ? "ONE OCTAVE UP" : "ONE OCTAVE DOWN", pal::mint);
 	if (quiet()) { flush(); hearNote(pitch()); }
 }

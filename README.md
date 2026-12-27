@@ -29,7 +29,9 @@ Your guide is **Blip**, the little chip who shares tips on the top screen.
 - **Updates:** new versions arrive over Wi-Fi, by rocket.
 - **Artist name:** Blip asks for yours on first launch. It signs new projects and shows in the music player. Change it in
   SETTINGS, or for one project under ARTIST in the project menu.
-- **Mixer:** a channel strip per track with fader, level meter, pan, mute and solo. **Undo:** the last 24 edits.
+- **Mixer:** a channel strip per track with fader, level meter, pan, mute and solo. **Undo and redo:** the last 24 edits.
+- **Autosave:** unsaved work is backed up a moment after you stop editing. If the battery dies or the app closes, Blip has
+  your song at the next start. Your saved files are only changed when you save.
 
 ## Install
 
@@ -124,6 +126,8 @@ choose a key, the pattern number to copy, resize or delete patterns, and + next 
   steps by whole clock units in pairs that cancel out.
 - **Song transfer:** UDS (the system's local play service) on its own thread. The receiver asks for the pieces it is
   missing until all have arrived, then the project goes through the same validation as a file.
+- **Backup:** `backup.dat` in the same folder, written 8 KB per frame and swapped in once complete. Saving, or leaving a
+  project on purpose, removes it.
 - **Updates:** the newest GitHub release describes itself in `update.txt`. The file is fetched over HTTPS (curl and Mbed TLS,
   certificates checked) and its size and CRC-32 are checked before its last piece is written. The old `.3dsx` stays
   until the new one is complete; a CIA goes through the system's own installer.

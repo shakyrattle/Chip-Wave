@@ -44,6 +44,7 @@ void App::start() {
 		justUpdated = !v || strcspn(v + 9, "\n") != strlen(CHIPWAVE_VERSION) || strncmp(v + 9, CHIPWAVE_VERSION, strlen(CHIPWAVE_VERSION));
 	}
 	if (!storage::lastName(lastFile)) lastFile[0] = 0;
+	rescueReady = findRescue();
 	projectNew(proj, "NEW SONG"); // something valid to hold while on the title screen
 	allDirty = true;
 	ui::onPress = [] { blip = true; };
@@ -58,12 +59,13 @@ bool App::writeSettings() {
 
 // ---------------------------------------------------------------- project lifecycle
 void App::adopt() {
+	dropBackup(); // whatever was open is saved, or was given up on purpose
 	audio::send({Command::Stop});
 	proj = spare;
 	allDirty = true;
 	dirty = false;
 	savedAs[0] = 0;
-	historyCount = 0;
+	forgetHistory();
 	held.mode = Grab::None;
 	view = step = songCursor = songScroll = 0;
 	drumRow = KICK;
@@ -92,15 +94,19 @@ void App::flush() {
 }
 
 // ---------------------------------------------------------------- editing
+void App::remember(int pattern, const Pattern& before) {
+	history[historyTop].pattern = pattern; // no temporaries: a pattern would strain the stack
+	history[historyTop].data = before;
+	historyTop = (historyTop + 1) % UNDO;
+	if (historyCount < UNDO) historyCount++;
+	redoCount = 0; // a new idea replaces what was undone
+}
 void App::editPattern() {
 	if (!gesture) {
 		gesture = true;
-		history[historyTop].pattern = view; // no temporaries: a pattern would strain the stack
-		history[historyTop].data = pat();
-		historyTop = (historyTop + 1) % UNDO;
-		if (historyCount < UNDO) historyCount++;
+		remember(view, pat());
 	}
-	patDirty = dirty = true;
+	patDirty = touched();
 	idle = 0;
 }
 void App::undo() {
@@ -108,10 +114,24 @@ void App::undo() {
 	held.mode = Grab::None;
 	historyTop = (historyTop + UNDO - 1) % UNDO;
 	historyCount--;
-	const Snapshot& h = history[historyTop];
+	redoCount++;
+	swapHistory();
+}
+void App::redo() {
+	if (!redoCount) { toast("NOTHING TO REDO", pal::peach); return; }
+	held.mode = Grab::None;
+	swapHistory();
+	historyTop = (historyTop + 1) % UNDO;
+	historyCount++;
+	redoCount--;
+}
+void App::swapHistory() { // the pattern and its snapshot trade places, so it works both ways
+	Snapshot& h = history[historyTop];
 	if (h.pattern != view) selectPattern(h.pattern);
-	pat() = h.data;
-	patDirty = dirty = true;
+	uint8_t *a = reinterpret_cast<uint8_t*>(&pat()), *b = reinterpret_cast<uint8_t*>(&h.data);
+	for (size_t i = 0; i < sizeof(Pattern); i++) { const uint8_t was = a[i]; a[i] = b[i]; b[i] = was; }
+	gesture = false;
+	patDirty = touched();
 	clampView();
 }
 void App::clampView() {
@@ -393,7 +413,7 @@ void App::update(const Input& real) {
 		in.touching = real.touching; // remembered, so the skipping tap presses nothing
 		in.tx = in.ty = -1000;
 		if (skip && sceneTime < 60) sceneTime = 60;
-		else if (skip || sceneTime > 125) { scene = settings.asked || !cardOk ? Scene::Title : Scene::Welcome; // without a card the answer would be forgotten
+		else if (skip || sceneTime > 125) { scene = rescueReady ? Scene::Rescue : settings.asked || !cardOk ? Scene::Title : Scene::Welcome; // without a card the answer would be forgotten
 			 intro = 0; }
 	} else if (intro < 1) {
 		intro += 0.07f;
@@ -428,6 +448,7 @@ void App::update(const Input& real) {
 	updateNews();
 	if (scene == Scene::Link) updateLink();
 	if (scene == Scene::Update) updateTrip();
+	if (scene == Scene::Rescue) updateRescue();
 	if (scene == Scene::Studio && track != T_DRUMS) buildRows();
 	if (menuOpen) menuKeys(in.down, in.repeat);
 	else switch (scene) {
@@ -438,6 +459,7 @@ void App::update(const Input& real) {
 		case Scene::Welcome: welcomeKeys(in.down); break;
 		case Scene::Link: linkKeys(in.down, in.repeat); break;
 		case Scene::Update: tripKeys(in.down); break;
+		case Scene::Rescue: rescueKeys(in.down); break;
 		case Scene::Splash: break;
 	}
 
@@ -456,6 +478,7 @@ void App::drawTop() {
 	case Scene::Welcome: drawWelcomeTop(); break;
 	case Scene::Link: drawLinkTop(); break;
 	case Scene::Update: drawUpdateTop(); break;
+	case Scene::Rescue: drawRescueTop(); break;
 	default: drawTitleTop(); break;
 	}
 }
@@ -473,6 +496,7 @@ void App::drawBottom() {
 		case Scene::Welcome: drawWelcome(); break;
 		case Scene::Link: drawLinkBottom(); break;
 		case Scene::Update: drawUpdateBottom(); break;
+		case Scene::Rescue: drawRescueBottom(); break;
 		default: drawStudio(); break;
 		}
 	}
@@ -516,6 +540,7 @@ void App::report(FileResult r, const char* success) {
 
 bool App::afterFrame() {
 	pumpExport();
+	if (todo == Todo::None) keepSafe();
 	Todo t = todo;
 	todo = Todo::None;
 	if (t != Todo::None) meterBase = false; // these may reuse `spare`
@@ -527,6 +552,16 @@ bool App::afterFrame() {
 	case Todo::ExportWav:
 	case Todo::ExportMidi: cardOk = storage::ready(); beginExport(t == Todo::ExportWav); break;
 	case Todo::KeepGift: keepGift(); break;
+	case Todo::Rescue: {
+		rescueReady = false;
+		adopt();
+		strcpy(savedAs, rescueFrom);
+		touched(); // still unsaved, so the backup is made again right away
+		sinceEdit = 1000;
+		enterStudio();
+		toast("WELCOME BACK! REMEMBER TO SAVE", pal::mint);
+		break;
+	}
 	case Todo::Rename: {
 		char name[NAME_LEN + 1];
 		strcpy(name, proj.name);
@@ -555,7 +590,7 @@ bool App::afterFrame() {
 			break;
 		}
 		FileResult r = storage::save(proj);
-		if (r == FileResult::Ok) { dirty = false; strcpy(savedAs, proj.name); }
+		if (r == FileResult::Ok) { dirty = false; strcpy(savedAs, proj.name); dropBackup(); }
 		report(r, "PROJECT SAVED!");
 		break;
 	}
@@ -616,7 +651,7 @@ bool App::afterFrame() {
 		strcpy(name, listName(loadIndex));
 		FileResult r = storage::erase(name);
 		report(r, "PROJECT DELETED");
-		if (r == FileResult::Ok && !strcmp(name, savedAs)) { savedAs[0] = 0; dirty = true; } // still open, no longer on the card
+		if (r == FileResult::Ok && !strcmp(name, savedAs)) { savedAs[0] = 0; touched(); } // still open, no longer on the card
 		if (!storage::lastName(lastFile)) lastFile[0] = 0;
 		fileCount = storage::list(files, storage::LIST_MAX);
 		if (focus >= listCount()) focus = listCount() - 1;
@@ -626,6 +661,8 @@ bool App::afterFrame() {
 	}
 	case Todo::Title:
 		audioStop();
+		dropBackup();
+		dirty = false;
 		if (metronome) toggleMetronome();
 		if (!storage::lastName(lastFile)) lastFile[0] = 0;
 		scene = Scene::Title;

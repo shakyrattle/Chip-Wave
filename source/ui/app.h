@@ -27,11 +27,11 @@ constexpr Color patternColor(int i) {
 	return c[i % 6];
 }
 
-enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link, Update };
+enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link, Update, Rescue };
 enum class Tab { Edit, Sound, Mixer, Song };
 enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export }; // overlay pages
 enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift };
-enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Restart, Quit };
+enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Rescue, Restart, Quit };
 enum class Stamp { Note, Major, Minor, Seventh, Count };
 
 struct Settings {
@@ -54,7 +54,7 @@ public:
 	bool afterFrame();     // slow work outside the render frame; false = quit
 
 	bool restart = false;  // after quitting: a new version is in place
-	void quit() { if (exportState == Export::Running) endExport(false); } // no half-written files
+	void quit(); // the app is closing, for whatever reason
 
 private:
 	// --- studio.cpp: bottom screen of the studio
@@ -125,6 +125,16 @@ private:
 	void drawUpdateTop();
 	void drawUpdateBottom();
 	bool writeSettings();
+	// --- rescue.cpp: keeping unsaved work safe
+	enum class Rescue { Ask, Open, Drop };
+	bool inProject() const;
+	void keepSafe();
+	void dropBackup();
+	bool findRescue();
+	void updateRescue();
+	void rescueKeys(uint32_t down);
+	void drawRescueTop();
+	void drawRescueBottom();
 	// --- menu.cpp: overlay pages
 	void menuKeys(uint32_t down, uint32_t repeat);
 	void drawMenu();
@@ -172,9 +182,14 @@ private:
 	int bottomRow() const;
 	void scrollRoll(int row);
 	void showPitch();
-	void editedHead() { headDirty = dirty = true; }
+	bool touched() { sinceEdit = 0; return unkept = dirty = true; } // unsaved, and not in the backup either
+	void editedHead() { headDirty = touched(); }
 	void editPattern();   // call BEFORE changing the pattern: takes the undo snapshot
 	void undo();
+	void redo();
+	void remember(int pattern, const Pattern& before); // a step undo can go back to
+	void swapHistory();
+	void forgetHistory() { historyCount = redoCount = 0; }
 	void flush();         // sends edits to the audio thread
 	void setDrum(int d, int s, int level);
 	void hearDrum(int d);
@@ -255,7 +270,7 @@ private:
 	static constexpr int UNDO = 24;
 	struct Snapshot { int pattern; Pattern data; };
 	Snapshot history[UNDO];
-	int historyTop = 0, historyCount = 0;
+	int historyTop = 0, historyCount = 0, redoCount = 0; // undone steps wait above the top
 	bool gesture = false; // one snapshot per touch or button press
 
 	// what is sounding
@@ -295,6 +310,12 @@ private:
 	wireless::Host foundHosts[wireless::HOSTS];
 	int foundCount = 0;
 	const char* oops = "";
+
+	// rescuing
+	Rescue rescue = Rescue::Ask;
+	int rescueTime = 0, sinceEdit = 0, sinceKept = 0, backupWait = 0;
+	bool unkept = false, sure = false, rescueReady = false;
+	char rescueFrom[NAME_LEN + 1] = "";
 
 	// updating
 	Trip trip = Trip::Look;

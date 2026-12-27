@@ -15,6 +15,13 @@ int list(Entry* out, int max); // sorted by name
 bool lastName(char (&out)[NAME_LEN + 1]); // most recently saved or opened project
 FILE* exportOpen(const char* name, const char* ext); // in the exports folder; replaces an earlier export
 bool exportClose(FILE* f, const char* name, const char* ext, bool keep); // false if it could not be kept
+// Unsaved work, kept beside the projects: one file, written a piece at a time so the app never stutters.
+enum class Backup { Busy, Done, Failed };
+bool backupStart(const Project& p, const char* savedAs); // takes its own copy. The earlier backup stays until this one is complete
+Backup backupPump(size_t bytes);
+bool backupBusy();
+void backupDrop(); // saved, or given up on purpose
+FileResult backupLoad(Project& out, char (&savedAs)[NAME_LEN + 1]); // savedAs: the project's own file, if it still exists
 bool replaceFile(const char* fresh, const char* path); // the old file comes back if the swap fails
 bool readSettings(char* text, int size);
 bool writeSettings(const char* text);
