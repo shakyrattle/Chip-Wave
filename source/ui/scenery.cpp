@@ -1,4 +1,5 @@
 #include "scenery.h"
+#include <cmath>
 
 namespace scenery {
 using namespace ui;
@@ -38,6 +39,43 @@ void sky(float pulse) {
 		int cut = i > 8 ? (i - 8) / 16 + 1 : 0;
 		if (half) gfx::rect(200 - half, 150 + i, half * 2, 4 - (cut > 3 ? 3 : cut), pal::lemon);
 	}
+}
+void confetti(int t) {
+	static const Color c[] = {pal::coral, pal::lemon, pal::mint, pal::aqua, pal::violet, pal::white};
+	for (int i = 0; i < 46; i++) {
+		const float y = -20 + t * (1.2f + i % 5 * 0.25f) - i % 9 * 14;
+		if (y < -10) continue;
+		const float x = (i * 97) % 400 + sinf(t * 0.06f + i) * 9;
+		const int flip = (t / 6 + i) % 3;
+		gfx::rect(x, float(int(y) % 260), flip ? 5 : 3, flip == 1 ? 3 : 6, c[i % 6]);
+	}
+}
+void box(float x, float y, float full, bool open) { // 84 wide; notes fall in from above
+	blob(x - 42, y, 84, 52, 3, pal::ink);
+	gfx::rect(x - 40, y + 2, 80, 48, pal::coral);
+	if (full > 0) gfx::rectV(x - 40, y + 50 - full * 48, 80, full * 48, pal::lemon, pal::peach);
+	gfx::rect(x - 6, y + 2, 12, 48, pal::white);
+	if (open) return;
+	blob(x - 47, y - 12, 94, 16, 3, pal::ink);
+	gfx::rect(x - 45, y - 10, 90, 12, pal::pink);
+	gfx::rect(x - 6, y - 10, 12, 12, pal::white);
+	blob(x - 18, y - 24, 16, 13, 4, pal::ink); // the bow
+	blob(x + 2, y - 24, 16, 13, 4, pal::ink);
+	gfx::rect(x - 15, y - 21, 10, 7, pal::white);
+	gfx::rect(x + 5, y - 21, 10, 7, pal::white);
+}
+void nameTag(float x, float y, const char* s, Color c) {
+	const int w = textW(s) + 12;
+	x = x - w / 2 < 4 ? 4 + w / 2 : x + w / 2 > 396 ? 396 - w / 2 : x;
+	blob(x - w / 2, y, w, 15, 3, pal::ink);
+	blob(x - w / 2 + 1, y + 1, w - 2, 13, 2, c);
+	textC(x, y + 4, s, pal::ink);
+}
+void banner(const char* big, const char* small) {
+	const int a = textW(big, 2), b = textW(small), w = (a > b ? a : b) + 32;
+	card(200 - w / 2, 10, w, 44, pal::paper, pal::violet, 6);
+	textShadow(200 - a / 2, 18, big, pal::ink, pal::pink, 2);
+	textC(200, 38, small, pal::inkSoft);
 }
 float easeOutBack(float t) {
 	if (t <= 0) return 0;

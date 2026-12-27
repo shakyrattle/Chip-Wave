@@ -154,6 +154,20 @@ bool exportClose(FILE* f, const char* name, const char* ext, bool keep) {
 	return false;
 }
 
+bool replaceFile(const char* fresh, const char* path) {
+	char old[300];
+	snprintf(old, sizeof old, "%s.old", path);
+	const bool had = isFile(path);
+	remove(old);
+	if (had && rename(path, old) != 0) return false;
+	if (rename(fresh, path) != 0) {
+		if (had) rename(old, path);
+		return false;
+	}
+	remove(old);
+	return true;
+}
+
 static bool readText(const char* path, char* out, int size) {
 	FILE* f = fopen(path, "rb");
 	if (!f) return false;

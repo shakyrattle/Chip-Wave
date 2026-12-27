@@ -4,11 +4,12 @@
 #include "../core/engine.h"
 #include "../core/generate.h"
 #include "../core/export.h"
+#include "../core/update.h"
 #include "../platform/storage.h"
 #include "../platform/wireless.h"
+#include "version.h"
 #include "widgets.h"
 
-#define CHIPWAVE_VERSION "0.9"
 constexpr int ROLL_ROWS = 14; // piano roll rows on screen
 constexpr const char* DEVELOPER = "SHAKY RATTLE TEAM";
 
@@ -26,17 +27,19 @@ constexpr Color patternColor(int i) {
 	return c[i % 6];
 }
 
-enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link };
+enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link, Update };
 enum class Tab { Edit, Sound, Mixer, Song };
 enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export }; // overlay pages
 enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift };
-enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Quit };
+enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Restart, Quit };
 enum class Stamp { Note, Major, Minor, Seventh, Count };
 
 struct Settings {
 	int theme = 0, sounds = 1, preview = 1, follow = 1, tips = 1;
 	char artist[NAME_LEN + 1] = ""; // signs new projects
 	bool asked = false;             // Blip has asked for it
+	int updates = 1, lookedOn = 0;  // look for new versions daily; the day of the last look
+	char news[update::VERSION_LEN + 1] = ""; // a newer version that was found
 };
 
 class App {
@@ -50,6 +53,7 @@ public:
 	void drawBottom();     // also handles touch
 	bool afterFrame();     // slow work outside the render frame; false = quit
 
+	bool restart = false;  // after quitting: a new version is in place
 	void quit() { if (exportState == Export::Running) endExport(false); } // no half-written files
 
 private:
@@ -108,6 +112,19 @@ private:
 	void chirp(int pitch);
 	void drawLinkTop();
 	void drawLinkBottom();
+	// --- upgrade.cpp: new versions
+	enum class Trip { Look, Same, Found, Fly, Land, Oops };
+	void updateNews();     // every frame: the quiet daily look
+	void openUpdate();
+	void leaveUpdate();
+	void tripShow(Trip t);
+	void takeOff();
+	void playBar(int i);
+	void updateTrip();
+	void tripKeys(uint32_t down);
+	void drawUpdateTop();
+	void drawUpdateBottom();
+	bool writeSettings();
 	// --- menu.cpp: overlay pages
 	void menuKeys(uint32_t down, uint32_t repeat);
 	void drawMenu();
@@ -278,6 +295,15 @@ private:
 	wireless::Host foundHosts[wireless::HOSTS];
 	int foundCount = 0;
 	const char* oops = "";
+
+	// updating
+	Trip trip = Trip::Look;
+	Scene tripBack = Scene::Title;
+	int tripTime = 0, party = 0;
+	float tripUp = 0;          // progress as shown
+	uint8_t barHit[8] = {};    // the xylophone, still ringing
+	bool looked = false, watching = false; // looked since the start; an answer is awaited
+	bool justUpdated = false, settingsWaiting = false;
 
 	// title, settings, player
 	int titleFocus = 0, setFocus = 0;

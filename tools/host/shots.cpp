@@ -82,6 +82,23 @@ static void step() {
 	static Air a(fromFriend, toFriend); friendly.tick(a); if (!hosting && friendly.stage() == Transfer::Stage::Ready && ++readyFor == 100) friendly.launch();
 }
 }
+// ---- GitHub, played by a few variables
+#include "../../source/platform/updater.h"
+static const char* newest = "0.9"; static const char* trouble = ""; static float breakAt = 2; static int looks = 0, installs = 0;
+namespace updater {
+static Status st; static int age = 0;
+void init(int, char* const*) {} void look() { looks++; st = {}; st.state = State::Looking; age = 0; } void install() { if (st.state == State::Found) { installs++; st.state = State::Getting; age = 0; } }
+void cancel() { if (st.state != State::Done) st.state = State::Idle; } Status status() { return st; } void shutdown() { cancel(); } void prepareRestart() {}
+static void step() {
+	age++;
+	if (st.state == State::Looking && age > 40) {
+		if (*trouble) { st.state = State::Failed; st.problem = trouble; return; }
+		std::string text = std::string(update::HEADER) + "\nversion = " + newest + "\nnote = Chip Wave now updates itself\nnote = Blip learned to fly a rocket\nnote = The longest note there can be, right here!!!\nnote = Lots of small fixes\ncia = 834560 1\n";
+		st.offer = {}; assert(update::parse(text.c_str(), st.offer)); st.size = st.offer.size[update::AppCia]; st.state = update::compare(newest, CHIPWAVE_VERSION) > 0 ? State::Found : State::UpToDate;
+	}
+	if (st.state == State::Getting) { st.progress = std::min(1.0f, age / 300.0f); if (st.progress > breakAt) { st.state = State::Failed; st.problem = "THE CONNECTION WAS LOST."; } else if (age > 330) st.state = State::Done; }
+}
+}
 // ---- PNG
 static void png(const char* path, const uint32_t* px, int w, int h) {
 	std::vector<uint8_t> raw; for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { uint32_t p = px[y * w + x]; for (int s = 0; s < 32; s += 8) raw.push_back(p >> s); } }
@@ -97,7 +114,7 @@ static App* app; static const char* nextName = "MY TUNE"; static bool alive = tr
 static void frame(Input in = {}) {
 	owed += SAMPLE_RATE / 60.0; int16_t b[BLOCK * 2];
 	while (owed >= BLOCK) { owed -= BLOCK; if (audioOk) engine->render(b, heard); }
-	wireless::step(); app->update(in); gfx::begin(); gfx::target(gfx::Top, pal::mist); app->drawTop(); gfx::target(gfx::Bottom, pal::mist); app->drawBottom(); gfx::end();
+	wireless::step(); updater::step(); app->update(in); gfx::begin(); gfx::target(gfx::Top, pal::mist); app->drawTop(); gfx::target(gfx::Bottom, pal::mist); app->drawBottom(); gfx::end();
 	alive = app->afterFrame();
 }
 static void wait(int n) { while (n--) frame(); }
@@ -112,14 +129,14 @@ static void shot(const char* name) { // both screens stacked at 2x
 	for (int s = 0; s < 2; s++) { int w = s ? 320 : 400, dx = s ? 80 : 0, dy = s ? 488 : 0; for (int y = 0; y < 480; y++) for (int x = 0; x < w * 2; x++) c[(y + dy) * 800 + x + dx] = fb[s][y / 2 * w + x / 2]; }
 	png((out + "/" + name + ".png").c_str(), c.data(), 800, 968);
 }
-static void boot() { delete app; delete engine; engine = new Engine; app = new App; app->askName = [](char* n, int size, const char*, bool) { snprintf(n, size, "%s", nextName); return true; }; app->start(); }
+static void boot() { updater::st = {}; delete app; delete engine; engine = new Engine; app = new App; app->askName = [](char* n, int size, const char*, bool) { snprintf(n, size, "%s", nextName); return true; }; app->start(); }
 static bool have(const char* f) { struct stat st; return !stat((std::string(CHIPWAVE_ROOT "/ChipWave/") + f).c_str(), &st); }
 static int cx(int s) { return 60 + s * 16 + s / 4 * 2; } // middle of a drum step
 #define CHECK(c) do { bool k = (c); printf("%s  %s\n", k ? "ok  " : "FAIL", #c); bad += !k; } while (0)
 
 // Random buttons and touches. Usage: shots --monkey <seed> <frames>, one working directory per run.
 static int monkey(int seed, int frames) {
-	paint = false; srand(seed); projectDemo(friendSong, 4); radio = seed % 4; vanish = seed == 2; boot();
+	paint = false; srand(seed); projectDemo(friendSong, 4); if (seed > 2) newest = "0.11"; if (seed == 4) breakAt = 0.6f; radio = seed % 4; vanish = seed == 2; boot();
 	for (int i = 0; i < frames; i++) {
 		Input in; in.down = in.repeat = (rand() % 6) ? 0 : 1u << (rand() % 32);
 		if (rand() % 3) { in.touching = true; in.tx = rand() % 320; in.ty = rand() % 240; }
@@ -279,6 +296,17 @@ int main(int argc, char** argv) {
 	press(key::Select); tap(240, 122, 30); shot("C0-load-page"); tap(260, 220, 30); shot("C1-listening"); wait(80); shot("C2-found"); tap(160, 60, 40); wait(50); shot("C3-ready"); wait(190); shot("C4-catching"); for (int i = 0; i < 400 && !have("PIXEL CHASE.cwp"); i++) frame(); CHECK(have("PIXEL CHASE.cwp")); wait(30); shot("C5-wriggle"); wait(75); shot("C6-got-it"); CHECK(true); wait(90); shot("C7-playing"); CHECK(heard.state == Play::Playing);
 	tap(90, 216, 60); shot("C8-opened"); { nextName = "GIFT COPY"; press(key::Select); tap(80, 90); tap(80, 122); wait(10); auto g = saved("GIFT COPY"); CHECK(g->bpm == 156); press(key::B); } { auto p = saved("PIXEL CHASE"); CHECK(!strcmp(p->artist, "SHAKY RATTLE TEAM")); CHECK(p->bpm == 156); } CHECK(heard.state == Play::Stopped);
 	press(key::B); vanish = true; press(key::Select); tap(80, 156); tap(160, 60, 40); wait(320); shot("D0-lost"); vanish = false; radio = false; press(key::A, 40); shot("D1-no-wireless"); radio = true; press(key::B, 30); CHECK(!have("PIXEL CHASE 2.cwp"));
+	}
+	if (third) { // --- updating
+	auto file = [] { static char t[192]; t[0] = 0; storage::readSettings(t, sizeof t); return std::string(t); }; auto rewrite = [&](const char* s) { storage::writeSettings(s); };
+	vanish = false; radio = true; looks = 0;
+	rewrite("1 0 1 1 1 1\nartist NEON FOX\n"); newest = "0.9"; boot(); wait(200); shot("E0-hello"); CHECK(looks == 1); CHECK(file().find("version " CHIPWAVE_VERSION) != std::string::npos); boot(); wait(300); CHECK(looks == 1); shot("E1-title-quiet"); // once a day
+	{ int d = int(time(nullptr) / 86400); std::string s = "1 0 1 1 1 1\nartist NEON FOX\nupdates 1 " + std::to_string(d - 1) + " \nversion " CHIPWAVE_VERSION "\n"; rewrite(s.c_str()); } newest = "0.11"; boot(); wait(300); shot("E2-news"); CHECK(looks == 2); CHECK(file().find(" 0.11\n") != std::string::npos); boot(); wait(200); CHECK(looks == 2);
+	press(key::Up); press(key::A, 30); shot("E3-looking"); wait(140); shot("E4-found"); CHECK(looks == 3); wait(60); press(key::A, 18); shot("E5-countdown"); wait(50); shot("E6-lift-off"); CHECK(installs == 1);
+	tap(60, 130, 3); tap(170, 130, 3); tap(290, 130, 4); shot("E7-play-along"); press(key::B, 30); wait(80); shot("E8-higher"); wait(170); shot("E9-space"); for (int i = 0; i < 900 && alive; i++) { frame(); if (i == 120) shot("F0-nearly"); if (i == 330) shot("F1-moon"); } CHECK(!alive); CHECK(app->restart);
+	newest = "0.10"; rewrite("1 0 1 1 1 1\nartist NEON FOX\nupdates 1 1 0.9\nversion 0.9\n"); boot(); wait(200); tap(50, 200, 30); shot("F2-settings"); tap(266, 220, 30); wait(100); shot("F3-newest"); tap(262, 178); tap(160, 218, 30); press(key::B, 30); CHECK(file().find("updates 0 ") != std::string::npos); looks = 0; boot(); wait(300); CHECK(!looks);
+	trouble = "GITHUB DIDN'T ANSWER. CHECK WI-FI AND THE CLOCK."; tap(50, 200, 30); tap(266, 220, 30); wait(100); shot("F4-trouble"); trouble = ""; newest = "0.11"; breakAt = 0.5f; press(key::A, 200); press(key::A, 300); shot("F5-broke"); press(key::B, 30); press(key::B, 30); shot("F6-back"); breakAt = 2;
+	{ std::string d = "rm -rf '" CHIPWAVE_ROOT "' && touch '" CHIPWAVE_ROOT "'"; CHECK(!system(d.c_str())); } boot(); wait(500); CHECK(alive); // no card: still fine
 	}
 	printf("max draws per frame: %d\n", maxDraws); CHECK(maxDraws < 4000);
 	return bad;

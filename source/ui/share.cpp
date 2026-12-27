@@ -1,6 +1,7 @@
 // Sharing: the export pages, and carrying a song over to a friend's console.
 #include "app.h"
 #include "../platform/audio.h"
+#include "../platform/updater.h"
 #include "scenery.h"
 #include <chrono>
 #include <cmath>
@@ -125,6 +126,7 @@ void App::startLink(bool send) {
 	if (held.mode != Grab::None) drop();
 	if (!send && !storage::ready()) { toast("NO SD CARD TO KEEP SONGS ON", pal::peach); return; }
 	audioStop();
+	updater::shutdown(); // both use the wireless hardware
 	const char* me = settings.artist[0] ? settings.artist : "A FRIEND";
 	if (scene != Scene::Link) linkBack = scene;
 	linkSend = send;
@@ -240,16 +242,6 @@ void App::linkKeys(uint32_t down, uint32_t rep) {
 }
 
 // --- pictures
-static void confetti(int t) {
-	static const Color c[] = {pal::coral, pal::lemon, pal::mint, pal::aqua, pal::violet, pal::white};
-	for (int i = 0; i < 46; i++) {
-		const float y = -20 + t * (1.2f + i % 5 * 0.25f) - i % 9 * 14;
-		if (y < -10) continue;
-		const float x = (i * 97) % 400 + sinf(t * 0.06f + i) * 9;
-		const int flip = (t / 6 + i) % 3;
-		gfx::rect(x, float(int(y) % 260), flip ? 5 : 3, flip == 1 ? 3 : 6, c[i % 6]);
-	}
-}
 static void cartridge(float x, float y, const char* song, const char* artist, Color c, int w = 150, int h = 84) {
 	blob(x + 4, y + 5, w, h, 5, fade(pal::ink, 0.3f));
 	blob(x, y, w, h, 5, pal::ink);
@@ -263,33 +255,6 @@ static void cartridge(float x, float y, const char* song, const char* artist, Co
 	snprintf(b, sizeof b, artist[0] ? "BY %s" : "%s", artist);
 	textC(x + w / 2, y + 31, b, pal::inkSoft);
 	if (h > 70) for (int i = 0; i < 24; i++) gfx::rect(x + w / 2 - 48 + i * 4, y + 53 - (i * 7 + ticks / 6) % 9, 3, 3, i % 2 ? pal::violet : pal::pink);
-}
-static void box(float x, float y, float full, bool open) { // 84 wide; notes fall in from above
-	blob(x - 42, y, 84, 52, 3, pal::ink);
-	gfx::rect(x - 40, y + 2, 80, 48, pal::coral);
-	if (full > 0) gfx::rectV(x - 40, y + 50 - full * 48, 80, full * 48, pal::lemon, pal::peach);
-	gfx::rect(x - 6, y + 2, 12, 48, pal::white);
-	if (open) return;
-	blob(x - 47, y - 12, 94, 16, 3, pal::ink);
-	gfx::rect(x - 45, y - 10, 90, 12, pal::pink);
-	gfx::rect(x - 6, y - 10, 12, 12, pal::white);
-	blob(x - 18, y - 24, 16, 13, 4, pal::ink); // the bow
-	blob(x + 2, y - 24, 16, 13, 4, pal::ink);
-	gfx::rect(x - 15, y - 21, 10, 7, pal::white);
-	gfx::rect(x + 5, y - 21, 10, 7, pal::white);
-}
-static void nameTag(float x, float y, const char* s, Color c) {
-	const int w = textW(s) + 12;
-	x = x - w / 2 < 4 ? 4 + w / 2 : x + w / 2 > 396 ? 396 - w / 2 : x;
-	blob(x - w / 2, y, w, 15, 3, pal::ink);
-	blob(x - w / 2 + 1, y + 1, w - 2, 13, 2, c);
-	textC(x, y + 4, s, pal::ink);
-}
-static void banner(const char* big, const char* small) {
-	const int a = textW(big, 2), b = textW(small), w = (a > b ? a : b) + 32;
-	card(200 - w / 2, 10, w, 44, pal::paper, pal::violet, 6);
-	textShadow(200 - a / 2, 18, big, pal::ink, pal::pink, 2);
-	textC(200, 38, small, pal::inkSoft);
 }
 
 void App::drawLinkTop() {
@@ -314,7 +279,7 @@ void App::drawLinkTop() {
 		}
 		const bool hop = ticks % 40 < 20;
 		scenery::chip(173, ground - (hop ? 4 : 0), 3, hop, blink);
-		banner(linkSend ? "HELLOOO?" : "SHHH, LISTEN...", linkSend ? "LOOKING FOR A FRIEND NEARBY" : foundCount ? "I HEAR SOMETHING! PICK IT BELOW" : "LISTENING FOR SONGS IN THE AIR");
+		scenery::banner(linkSend ? "HELLOOO?" : "SHHH, LISTEN...", linkSend ? "LOOKING FOR A FRIEND NEARBY" : foundCount ? "I HEAR SOMETHING! PICK IT BELOW" : "LISTENING FOR SONGS IN THE AIR");
 		break;
 	}
 	case Show::Meet:
@@ -323,12 +288,12 @@ void App::drawLinkTop() {
 		const bool hop = ticks % 24 < 12;
 		const float mx = 173 - in * 83, yx = 420 - in * 158;
 		scenery::chip(mx, ground - (hop ? 5 : 0), 3, hop, blink);
-		if (show == Show::Meet) { banner("OH!", "SOMEONE IS THERE..."); break; }
+		if (show == Show::Meet) { scenery::banner("OH!", "SOMEONE IS THERE..."); break; }
 		scenery::chip(yx, ground - (hop ? 0 : 5), 3, !hop, false);
-		nameTag(mx + 27, ground - 24, me, pal::mint);
-		nameTag(yx + 27, ground - 24, you, pal::pink);
+		scenery::nameTag(mx + 27, ground - 24, me, pal::mint);
+		scenery::nameTag(yx + 27, ground - 24, you, pal::pink);
 		snprintf(b, sizeof b, linkSend ? "FLICK YOUR SONG UP TO %s" : "%s HAS A SONG FOR YOU", you);
-		banner(linkSend ? "READY WHEN YOU ARE!" : "GET READY TO CATCH!", b);
+		scenery::banner(linkSend ? "READY WHEN YOU ARE!" : "GET READY TO CATCH!", b);
 		break;
 	}
 	case Show::Fly: {
@@ -349,7 +314,7 @@ void App::drawLinkTop() {
 		}
 		if (!linkSend) {
 			scenery::chip(92, ground - (hop ? 5 : 0), 3, hop, false);
-			box(200, 150 + (hop ? 1 : 0), showUp, true);
+			scenery::box(200, 150 + (hop ? 1 : 0), showUp, true);
 		}
 		snprintf(b, sizeof b, linkSend ? "FLY, LITTLE SONG!" : "HERE IT COMES!");
 		card(200 - textW(b, 2) / 2 - 12, 8, textW(b, 2) + 24, 26, pal::paper, pal::violet, 5);
@@ -361,18 +326,18 @@ void App::drawLinkTop() {
 			const bool hop = ticks % 24 < 12;
 			scenery::chip(90, ground - (hop ? 14 : 0), 3, hop, false);
 			scenery::chip(262, ground - (hop ? 0 : 14), 3, !hop, false);
-			nameTag(117, ground - 38, me, pal::mint);
-			nameTag(289, ground - 38, you, pal::pink);
-			confetti(t);
+			scenery::nameTag(117, ground - 38, me, pal::mint);
+			scenery::nameTag(289, ground - 38, you, pal::pink);
+			scenery::confetti(t);
 			snprintf(b, sizeof b, "%s HAS YOUR SONG NOW", you);
-			banner("DELIVERED!", b);
+			scenery::banner("DELIVERED!", b);
 			break;
 		}
 		if (t < 60) { // it wriggles, more and more
 			const float wild = t / 60.0f * 6;
 			scenery::chip(92, ground, 3, false, t / 4 % 2);
-			box(200 + sinf(t * 1.1f) * wild, 150 - (t % 20 < 10 ? wild : 0), 1, false);
-			banner("WHAT COULD IT BE...", "IT'S WIGGLING!");
+			scenery::box(200 + sinf(t * 1.1f) * wild, 150 - (t % 20 < 10 ? wild : 0), 1, false);
+			scenery::banner("WHAT COULD IT BE...", "IT'S WIGGLING!");
 			break;
 		}
 		const int o = t - 60;
@@ -385,19 +350,19 @@ void App::drawLinkTop() {
 		const bool hop = o < 70 ? o / 7 % 2 : bounce > 0;
 		scenery::chip(92, ground - (hop ? 10 : 0), 3, hop, false);
 		scenery::chip(254, ground - (hop ? 0 : 10), 3, !hop, false);
-		box(200, 160, 1, true);
+		scenery::box(200, 160, 1, true);
 		const float up = scenery::easeOutBack(o / 30.0f);
-		confetti(o);
+		scenery::confetti(o);
 		cartridge(125, 170 - up * 100 + (o > 40 ? sinf(o * 0.07f) * 3 : 0), transfer.song(), transfer.artist(), pal::mint);
 		snprintf(b, sizeof b, "A SONG FROM %s", you);
-		banner("YOU GOT A SONG!", b);
+		scenery::banner("YOU GOT A SONG!", b);
 		if (o < 10) gfx::rect(0, 0, 400, 240, fade(pal::white, 1 - o / 10.0f));
 		break;
 	}
 	case Show::Oops:
 		for (int i = 0; i < 24; i++) gfx::rect((i * 53) % 400, (i * 71 + ticks * 4) % 210, 2, 9, pal::violet); // sad little rain
 		scenery::chip(173, ground, 3, false, true);
-		banner("OH NO!", oops);
+		scenery::banner("OH NO!", oops);
 		break;
 	}
 	scenery::wave(400, 226, ticks / 5.0f + 6, pal::mint, 12);
@@ -458,7 +423,7 @@ void App::drawLinkBottom() {
 			if (cartY < -70 || act) { launchSong(); return; }
 			if (!mine) textC(160, 192, "SLIDE IT UP TO SEND!", pal::ink);
 		} else {
-			box(160, 108 + (ticks % 40 < 20 ? 0 : 2), 0, true);
+			scenery::box(160, 108 + (ticks % 40 < 20 ? 0 : 2), 0, true);
 			textC(160, 72, transfer.song(), pal::ink, 2);
 			textC(160, 184, "WAITING FOR THE THROW...", pal::inkSoft);
 		}

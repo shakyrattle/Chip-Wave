@@ -26,6 +26,7 @@ Your guide is **Blip**, the little chip who shares tips on the top screen.
 - **Generators:** GEN writes chord progressions, bass lines or drum beats. Six moods, twelve rhythms and eight
   beat styles, 1 to 4 bars long, always in the project's key, previewed in place before you keep them.
   Tap a chord to hear it, re-roll it on its own, or lock it and roll the rest.
+- **Updates:** new versions arrive over Wi-Fi, by rocket.
 - **Artist name:** Blip asks for yours on first launch. It signs new projects and shows in the music player. Change it in
   SETTINGS, or for one project under ARTIST in the project menu.
 - **Mixer:** a channel strip per track with fader, level meter, pan, mute and solo. **Undo:** the last 24 edits.
@@ -47,7 +48,12 @@ Scan this code with [3dsDL](https://github.com/ankushKun/3dsDL), and nothing has
 FBI works too: **Remote Install**, then **Scan QR Code**.
 
 It always installs the [latest release](https://github.com/shakyrattle/Chip-Wave/releases/latest), as an app on the HOME Menu.
-To update later, scan it again: your songs stay on the SD card.
+
+### Updates
+
+From version 0.10 on, Chip Wave updates itself. Once a day it looks for a new version, and Blip tells you on the title screen
+when there is one. Nothing is installed until you say so. To look right away, tap SETTINGS, then UPDATE; the switch for the
+daily look is there too. Your songs stay as they are. If you have 0.9, scan the code above once more to get there.
 
 <br clear="right">
 
@@ -66,12 +72,17 @@ without it, and says so.
 
 ## Build
 
-Install devkitPro's `3ds-dev` group, then:
+Install devkitPro's `3ds-dev` group and `3ds-curl`, then:
 
     make            # chipwave.3dsx
     make send       # send it to a console with 3dslink (press Y in the Homebrew Launcher first)
     make send IP=192.168.1.23   # same, if the console isn't found automatically
     make check      # desktop checks on a Mac or PC with clang++ and zlib
+
+`make release` gathers everything a GitHub release needs in `release/`. The version is in `source/ui/version.h` and its
+changes in `CHANGELOG.md`. Every release must carry `update.txt`, which is how the app finds it. `make send-old` sends a
+separate copy that believes it is version 0.9.1, to try updating to the latest release. `make check-https` tries the
+download code on a computer.
 
 `make cia` builds the HOME Menu version. It needs [makerom](https://github.com/3DSGuy/Project_CTR/releases) and
 [bannertool](https://github.com/carstene1ns/3ds-bannertool/releases) in `tools/bin`. `make banner` redraws its banner and
@@ -104,7 +115,7 @@ choose a key, the pattern number to copy, resize or delete patterns, and + next 
 |---|---|
 | `source/core` | Project data, file format, synth, sequencer, export and the transfer protocol. Plain C++. |
 | `source/ui` | Title, studio, player, menus, widgets, sharing, and all pixel art as text. Plain C++. |
-| `source/platform` | citro2d drawing, NDSP streaming thread, SD card, local wireless. |
+| `source/platform` | citro2d drawing, NDSP streaming thread, SD card, local wireless, HTTPS and installing updates. |
 | `tools/host` | Desktop checks. The UI runs in a software renderer and writes PNGs. |
 
 - **Audio:** 22050 Hz stereo 16-bit, in four queued buffers of 256 samples (about 46 ms). A thread
@@ -113,6 +124,9 @@ choose a key, the pattern number to copy, resize or delete patterns, and + next 
   steps by whole clock units in pairs that cancel out.
 - **Song transfer:** UDS (the system's local play service) on its own thread. The receiver asks for the pieces it is
   missing until all have arrived, then the project goes through the same validation as a file.
+- **Updates:** the newest GitHub release describes itself in `update.txt`. The file is fetched over HTTPS (curl and Mbed TLS,
+  certificates checked) and its size and CRC-32 are checked before its last piece is written. The old `.3dsx` stays
+  until the new one is complete; a CIA goes through the system's own installer.
 - **Projects:** `sdmc:/3ds/ChipWave/<name>.cwp`, versioned with a CRC-32. Files are fully validated
   before they replace anything in memory, and saves are written to a new file first. Projects from
   every earlier version still open. Settings live in `settings.txt` in the same folder.

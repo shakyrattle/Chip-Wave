@@ -120,6 +120,8 @@ AccessControlInfo:
   # At most 34.
   ServiceAccessControl:
    - APT:U
+   - ac:u          # is Wi-Fi on
+   - am:net        # updating itself
    - cfg:u         # your name, for local wireless
    - dsp::DSP      # sound
    - fs:USER
@@ -129,6 +131,8 @@ AccessControlInfo:
    - ndm:u
    - nwm::UDS      # songs from 3DS to 3DS
    - ptm:sysm      # the New 3DS's faster mode
+   - soc:U         # updates
+   - ssl:C         # random numbers for HTTPS
 
 SystemControlInfo:
   SaveDataSize: 0KB

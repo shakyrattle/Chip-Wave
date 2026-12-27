@@ -1,5 +1,6 @@
 // Chip Wave: a pocket chiptune studio for Nintendo 3DS.
 #include "platform/audio.h"
+#include "platform/updater.h"
 #include "platform/wireless.h"
 #include "ui/app.h"
 #include <3ds.h>
@@ -24,7 +25,7 @@ static bool askName(char* name, int size, const char* hint, bool optional) {
 	return true;
 }
 
-int main() {
+int main(int argc, char** argv) {
 	gfxInitDefault();
 	osSetSpeedupEnable(true); // no effect on original models, which are fast enough
 	if (!gfx::init()) {
@@ -32,6 +33,7 @@ int main() {
 		gfxExit();
 		return 1;
 	}
+	updater::init(argc, argv);
 	audio::init(); // on failure the UI explains how to fix it
 	hidSetRepeatParameters(18, 5);
 
@@ -64,8 +66,10 @@ int main() {
 
 	app.quit();
 	wireless::shutdown();
+	updater::shutdown();
 	audio::shutdown();
 	gfx::shutdown();
 	gfxExit();
+	if (app.restart) updater::prepareRestart();
 	return 0;
 }

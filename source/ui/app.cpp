@@ -27,7 +27,7 @@ bool App::typeName(char (&name)[NAME_LEN + 1], const char* hint, bool optional) 
 
 void App::start() {
 	cardOk = storage::ready();
-	char text[96];
+	char text[192];
 	Settings s;
 	if (storage::readSettings(text, sizeof text) &&
 	    sscanf(text, "1 %d %d %d %d %d", &s.theme, &s.sounds, &s.preview, &s.follow, &s.tips) == 5 &&
@@ -37,11 +37,23 @@ void App::start() {
 			settings.asked = true;
 			tidyName(a + 8, settings.artist);
 		}
+		const char* u = strstr(text, "\nupdates "); // from 0.10 on
+		if (u && sscanf(u, "\nupdates %d %d %11s", &settings.updates, &settings.lookedOn, settings.news) < 2) settings.updates = 1;
+		if (update::compare(settings.news, CHIPWAVE_VERSION) <= 0) settings.news[0] = 0;
+		const char* v = strstr(text, "\nversion ");
+		justUpdated = !v || strcspn(v + 9, "\n") != strlen(CHIPWAVE_VERSION) || strncmp(v + 9, CHIPWAVE_VERSION, strlen(CHIPWAVE_VERSION));
 	}
 	if (!storage::lastName(lastFile)) lastFile[0] = 0;
 	projectNew(proj, "NEW SONG"); // something valid to hold while on the title screen
 	allDirty = true;
 	ui::onPress = [] { blip = true; };
+}
+
+bool App::writeSettings() {
+	char b[192];
+	snprintf(b, sizeof b, "1 %d %d %d %d %d\nartist %s\nupdates %d %d %s\nversion %s\n", settings.theme, settings.sounds, settings.preview, settings.follow, settings.tips,
+		settings.artist, settings.updates, settings.lookedOn, settings.news, CHIPWAVE_VERSION);
+	return storage::writeSettings(b);
 }
 
 // ---------------------------------------------------------------- project lifecycle
@@ -413,7 +425,9 @@ void App::update(const Input& real) {
 	if (scene == Scene::Splash) return;
 	if ((in.down & key::A) && (menuOpen || scene != Scene::Studio)) blip = true;
 	if (scene == Scene::Player && !menuOpen) updatePlayer();
+	updateNews();
 	if (scene == Scene::Link) updateLink();
+	if (scene == Scene::Update) updateTrip();
 	if (scene == Scene::Studio && track != T_DRUMS) buildRows();
 	if (menuOpen) menuKeys(in.down, in.repeat);
 	else switch (scene) {
@@ -423,6 +437,7 @@ void App::update(const Input& real) {
 		case Scene::Settings: settingsKeys(in.down, in.repeat); break;
 		case Scene::Welcome: welcomeKeys(in.down); break;
 		case Scene::Link: linkKeys(in.down, in.repeat); break;
+		case Scene::Update: tripKeys(in.down); break;
 		case Scene::Splash: break;
 	}
 
@@ -440,6 +455,7 @@ void App::drawTop() {
 	case Scene::Player: drawPlayerTop(); break;
 	case Scene::Welcome: drawWelcomeTop(); break;
 	case Scene::Link: drawLinkTop(); break;
+	case Scene::Update: drawUpdateTop(); break;
 	default: drawTitleTop(); break;
 	}
 }
@@ -456,6 +472,7 @@ void App::drawBottom() {
 		case Scene::Settings: drawSettings(); break;
 		case Scene::Welcome: drawWelcome(); break;
 		case Scene::Link: drawLinkBottom(); break;
+		case Scene::Update: drawUpdateBottom(); break;
 		default: drawStudio(); break;
 		}
 	}
@@ -502,9 +519,11 @@ bool App::afterFrame() {
 	Todo t = todo;
 	todo = Todo::None;
 	if (t != Todo::None) meterBase = false; // these may reuse `spare`
+	if (settingsWaiting && t == Todo::None) { settingsWaiting = false; writeSettings(); }
 	switch (t) {
 	case Todo::None: break;
 	case Todo::Quit: return false;
+	case Todo::Restart: restart = true; return false;
 	case Todo::ExportWav:
 	case Todo::ExportMidi: cardOk = storage::ready(); beginExport(t == Todo::ExportWav); break;
 	case Todo::KeepGift: keepGift(); break;
@@ -615,12 +634,9 @@ bool App::afterFrame() {
 		menuOpen = false;
 		menuAnim = 0;
 		break;
-	case Todo::SaveSettings: {
-		char b[96];
-		snprintf(b, sizeof b, "1 %d %d %d %d %d\nartist %s\n", settings.theme, settings.sounds, settings.preview, settings.follow, settings.tips, settings.artist);
-		if (!storage::writeSettings(b)) toast("NO SD CARD - KEPT UNTIL YOU QUIT", pal::peach);
+	case Todo::SaveSettings:
+		if (!writeSettings()) toast("NO SD CARD - KEPT UNTIL YOU QUIT", pal::peach);
 		break;
-	}
 	}
 	return true;
 }

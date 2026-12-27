@@ -1,6 +1,7 @@
 // Desktop tests for the portable core: timing, sound, editing and project file safety.
 #include "../../source/core/export.h"
 #include "../../source/core/transfer.h"
+#include "../../source/core/update.h"
 #include "../../source/core/generate.h"
 #include "../../source/core/engine.h"
 #include <cmath>
@@ -8,6 +9,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <algorithm>
+#include <string>
 #include <vector>
 
 static int failures = 0;
@@ -58,7 +61,27 @@ struct BadPipe final : Pipe { Air *out, *in; int loss; BadPipe(Air* o, Air* i, i
 	int receive(void* d, int max) override { if (in->box.empty()) return 0; auto v = in->box.front(); in->box.erase(in->box.begin()); if ((int)v.size() > max) return 0; memcpy(d, v.data(), v.size()); return v.size(); } };
 
 static uint32_t be(const uint8_t* p, int n) { uint32_t v = 0; while (n--) v = v << 8 | *p++; return v; }
+static bool keepBytes(const void* d, size_t n, void* s) { static_cast<std::string*>(s)->append((const char*)d, n); return true; }
+static bool fullCard(const void*, size_t, void*) { return false; }
+static void updates() {
+	using namespace update; Offer o;
+	CHECK(crc32(0, "123456789", 9) == 0xCBF43926, "checksums are standard CRC-32");
+	CHECK(compare("0.9", "0.10") < 0 && compare("0.10", "0.10.0") == 0 && compare("0.10.1", "0.10") > 0 && compare("1.0", "0.99.99") > 0 && compare("junk", "0.1") < 0, "0.9 is older than 0.10");
+	CHECK(validVersion("0.10") && validVersion("1.2.3") && !validVersion("1") && !validVersion("1.2.3.4") && !validVersion("1.") && !validVersion("") && !validVersion("../../x") && !validVersion("1.2/3") && !validVersion("9999.1"), "only real versions are accepted");
+	const char* good = "CHIP WAVE UPDATE 1\nversion = 0.11\nnote = New songs\nnote = Smile \xF0\x9F\x99\x82\nfuture = thing\n3dsx = 1000 00ff00ff\ncia = 2000 deadbeef\n";
+	CHECK(parse(good, o) && !strcmp(o.version, "0.11") && o.noteCount == 2 && !strcmp(o.notes[0], "NEW SONGS") && o.size[App3dsx] == 1000 && o.crc[AppCia] == 0xDEADBEEF, "a release's description is read");
+	char url[160]; fileUrl(o, AppCia, url); CHECK(!strcmp(url, "https://github.com/shakyrattle/Chip-Wave/releases/download/v0.11/chipwave.cia"), "%s", url);
+	CHECK(!parse("<html>Not found</html>", o) && !parse("", o) && !parse("CHIP WAVE UPDATE 12\nversion = 1.0\n", o) && !parse("CHIP WAVE UPDATE 1\nversion = 1.0/../evil\n", o) && !parse("CHIP WAVE UPDATE 1\ncia = 5 5\n", o), "anything else is refused");
+	CHECK(parse("CHIP WAVE UPDATE 1\nversion = 1.0\ncia = 99999999999 1\n3dsx = -5 1\n", o) && !o.size[AppCia] && !o.size[App3dsx], "silly sizes are ignored");
+	srand(4); std::string g(good); for (int i = 0; i < 100000; i++) { std::string b = g; for (int k = rand() % 6; k >= 0; k--) b[rand() % b.size()] = char(rand()); b.resize(rand() % (b.size() + 1)); if (parse(b.c_str(), o)) { bool fine = validVersion(o.version) && o.noteCount <= NOTES; if (!fine) { CHECK(false, "corrupt text got through"); break; } } }
+	std::string file(5000, 0), got; for (char& c : file) c = char(rand()); o = {}; strcpy(o.version, "1.0"); o.size[App3dsx] = 5000; o.crc[App3dsx] = crc32(0, file.data(), 5000); volatile uint32_t done;
+	auto feed = [&](std::string d, Sink::Write w) { got.clear(); Sink s(o, App3dsx, w, &got, &done); for (size_t i = 0; i < d.size(); i += 700) if (!s.take(d.data() + i, std::min<size_t>(700, d.size() - i))) break; return std::pair(s.complete(), s.result); };
+	CHECK(feed(file, keepBytes).first && got == file, "a good download is complete");
+	std::string damaged = file; damaged[9] ^= 1; CHECK(feed(damaged, keepBytes).second == Verdict::Damaged && got.size() < 5000, "a damaged one never gets its last piece");
+	CHECK(!feed(file.substr(0, 4000), keepBytes).first && !feed(file + "x", keepBytes).first, "nor does one that is too short or too long"); CHECK(feed(file, fullCard).second == Verdict::WriteFailed, "a full card is noticed");
+}
 static int sharing() {
+	updates();
 	auto a = std::make_unique<Project>(), b = std::make_unique<Project>();
 	auto carry = [&](const char* what, int loss) {
 		int worst = 0, bad = 0;

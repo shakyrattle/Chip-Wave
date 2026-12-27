@@ -2,6 +2,7 @@
 #include "app.h"
 #include "../platform/audio.h"
 #include "scenery.h"
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -34,7 +35,8 @@ void App::drawTitleTop() {
 		textC(200, 228, "MADE BY SHAKY RATTLE TEAM", pal::ink);
 		// Blip says hello, then chats now and then
 		static const char* const lines[] = {"HI, I'M BLIP!", "LET'S MAKE MUSIC!", "GOT A TUNE IN MIND?", "TRY THE PLAYER!"};
-		const char* line = lines[ticks / 300 % 4];
+		const char* line = settings.news[0] && ticks / 300 % 2 == 0 ? "PSST... AN UPDATE!" : lines[ticks / 300 % 4];
+		if (party) scenery::confetti(party);
 		blob(235, 164, textW(line) + 16, 20, 4, pal::ink);
 		blob(236, 165, textW(line) + 14, 18, 3, pal::paper);
 		gfx::rect(231, 173, 5, 4, pal::ink);
@@ -56,31 +58,36 @@ void App::drawSplashBottom() {
 	scenery::wave(320, 190, t / 3.0f + 9, pal::violet, 18);
 }
 
-enum { TITLE_NEW, TITLE_LOAD, TITLE_CONTINUE, TITLE_PLAYER, TITLE_SETTINGS, TITLE_HELP, TITLE_QUIT, TITLE_COUNT };
+enum { TITLE_NEW, TITLE_LOAD, TITLE_CONTINUE, TITLE_PLAYER, TITLE_SETTINGS, TITLE_HELP, TITLE_QUIT, TITLE_UPDATE };
 
 void App::drawTitleBottom() {
 	int chosen = activate ? titleFocus : -1;
 	activate = false;
+	const int up = settings.news[0] ? 15 : 0; // makes room for the news
 	auto item = [&](int id, int x, int y, int w, int h, Color c, const char* label, int ic) {
 		if (button(x, y, w, h, c, label, ic, Normal, keysLast && titleFocus == id)) { titleFocus = id; chosen = id; }
 	};
 	auto big = [&](int id, int x, Color c, const char* label, Spr ic) {
-		item(id, x, 8, 150, 78, c, nullptr, -1);
-		int sink = startedIn(x, 8, 150, 78) ? 2 : 0;
-		icon(ic, x + 75, 36 + sink, pal::ink, 3);
-		textC(x + 75, 66 + sink, label, pal::ink);
+		item(id, x, 8, 150, 78 - up, c, nullptr, -1);
+		int sink = startedIn(x, 8, 150, 78 - up) ? 2 : 0;
+		icon(ic, x + 75, 36 - up / 3 + sink, pal::ink, 3);
+		textC(x + 75, 66 - up * 2 / 3 + sink, label, pal::ink);
 	};
 	big(TITLE_NEW, 7, pal::coral, "NEW PROJECT", S_NEW);
 	big(TITLE_LOAD, 163, pal::aqua, "LOAD PROJECT", S_FOLDER);
 	char b[48];
 	if (lastFile[0]) snprintf(b, sizeof b, "CONTINUE: %s", lastFile);
 	else snprintf(b, sizeof b, "TRY THE DEMO SONG");
-	item(TITLE_CONTINUE, 7, 97, 306, 34, pal::lemon, b, S_PLAY);
-	item(TITLE_PLAYER, 7, 142, 306, 34, pal::mint, "MUSIC PLAYER", S_PHONES);
-	item(TITLE_SETTINGS, 7, 187, 98, 30, pal::lilac, "SETTINGS", S_GEAR);
-	item(TITLE_HELP, 111, 187, 98, 30, pal::peach, "HELP", S_HELP);
-	item(TITLE_QUIT, 215, 187, 98, 30, pal::pink, "QUIT", S_EXIT);
-	textC(160, 227, "VERSION " CHIPWAVE_VERSION, settings.theme == 4 ? pal::lilac : pal::inkSoft);
+	item(TITLE_CONTINUE, 7, 97 - up, 306, 34, pal::lemon, b, S_PLAY);
+	item(TITLE_PLAYER, 7, 142 - up, 306, 34, pal::mint, "MUSIC PLAYER", S_PHONES);
+	item(TITLE_SETTINGS, 7, 187 - up, 98, 30, pal::lilac, "SETTINGS", S_GEAR);
+	item(TITLE_HELP, 111, 187 - up, 98, 30, pal::peach, "HELP", S_HELP);
+	item(TITLE_QUIT, 215, 187 - up, 98, 30, pal::pink, "QUIT", S_EXIT);
+	if (up) {
+		const float bob = ticks % 90 < 24 ? fabsf(sinf(ticks % 90 * 0.262f)) * 3 : 0; // hops for attention
+		snprintf(b, sizeof b, "NEW VERSION %s IS HERE!", settings.news);
+		item(TITLE_UPDATE, 7, int(210 - bob), 306, 24, ticks % 90 < 24 ? pal::white : pal::lemon, b, S_LEAD);
+	} else textC(160, 227, "VERSION " CHIPWAVE_VERSION, settings.theme == 4 ? pal::lilac : pal::inkSoft);
 	switch (chosen) {
 	case TITLE_NEW: todo = Todo::NewProject; break;
 	case TITLE_LOAD: todo = Todo::OpenList; break;
@@ -89,6 +96,7 @@ void App::drawTitleBottom() {
 	case TITLE_SETTINGS: scene = Scene::Settings; intro = 0; break;
 	case TITLE_HELP: openMenu(Page::Help); helpPage = 0; break;
 	case TITLE_QUIT: todo = Todo::Quit; break;
+	case TITLE_UPDATE: openUpdate(); break;
 	}
 }
 
@@ -97,10 +105,12 @@ void App::titleKeys(uint32_t down, uint32_t rep) {
 	int dx = (rep & (key::Right | key::PadRight) ? 1 : 0) - (rep & (key::Left | key::PadLeft) ? 1 : 0);
 	int dy = (rep & (key::Down | key::PadDown) ? 1 : 0) - (rep & (key::Up | key::PadUp) ? 1 : 0);
 	int& f = titleFocus;
-	if (dy > 0) f = f < 2 ? 2 : f == 2 ? 3 : f == 3 ? 4 : 0;
-	else if (dy < 0) f = f < 2 ? 4 : f == 2 ? 0 : f == 3 ? 2 : 3;
+	const int last = settings.news[0] ? TITLE_UPDATE : TITLE_SETTINGS;
+	if (f == TITLE_UPDATE && last != f) f = TITLE_NEW;
+	if (dy > 0) f = f < 2 ? 2 : f == 2 ? 3 : f == 3 ? 4 : f < TITLE_UPDATE ? (last == TITLE_UPDATE ? last : 0) : 0;
+	else if (dy < 0) f = f < 2 ? last : f == 2 ? 0 : f == 3 ? 2 : f < TITLE_UPDATE ? 3 : 4;
 	else if (dx && f < 2) f ^= 1;
-	else if (dx && f > 3) f = 4 + (f - 4 + dx + 3) % 3;
+	else if (dx && f > 3 && f < TITLE_UPDATE) f = 4 + (f - 4 + dx + 3) % 3;
 }
 
 // ---------------------------------------------------------------- first launch
@@ -167,6 +177,7 @@ void App::changeSetting(int i) {
 	case 3: settings.preview ^= 1; break;
 	case 4: settings.follow ^= 1; break;
 	case 5: settings.tips ^= 1; break;
+	case SETTINGS_ROWS: openUpdate(); break;
 	}
 }
 
@@ -191,13 +202,14 @@ void App::drawSettings() {
 		const int x = i ? 222 : 168;
 		if (button(x, y + 1, 304 - x, 20, on[i] ? (i > 1 ? pal::mint : pal::lemon) : pal::mist, v, -1, Normal, keysLast && setFocus == i)) { chosen = i; setFocus = i; }
 	}
+	if (button(220, 208, 94, 25, pal::lemon, "UPDATE", S_WIFI, Normal, keysLast && setFocus == SETTINGS_ROWS)) chosen = SETTINGS_ROWS;
 	if (chosen >= 0) changeSetting(chosen);
 	if (button(110, 208, 100, 25, pal::paper, "BACK")) { todo = Todo::SaveSettings; scene = Scene::Title; intro = 0; }
 }
 
 void App::settingsKeys(uint32_t down, uint32_t rep) {
-	if (rep & (key::Down | key::PadDown)) setFocus = (setFocus + 1) % SETTINGS_ROWS;
-	if (rep & (key::Up | key::PadUp)) setFocus = (setFocus + SETTINGS_ROWS - 1) % SETTINGS_ROWS;
+	if (rep & (key::Down | key::PadDown)) setFocus = (setFocus + 1) % (SETTINGS_ROWS + 1);
+	if (rep & (key::Up | key::PadUp)) setFocus = (setFocus + SETTINGS_ROWS) % (SETTINGS_ROWS + 1);
 	activate = down & key::A;
 	if (down & key::B) { todo = Todo::SaveSettings; scene = Scene::Title; intro = 0; }
 }

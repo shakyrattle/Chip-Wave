@@ -14,13 +14,14 @@ BUILD           := build
 include $(DEVKITARM)/3ds_rules
 
 SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
-OFILES  := $(SOURCES:%.cpp=$(BUILD)/%.o)
+OFILES  := $(SOURCES:%.cpp=$(BUILD)/%.o) $(BUILD)/cacert_pem.o
 
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CXXFLAGS := -g -Wall -Wextra -O2 -mword-relocations -ffunction-sections $(ARCH) \
-            -D__3DS__ -I$(CTRULIB)/include -std=gnu++20 -fno-rtti -fno-exceptions -Wframe-larger-than=4096 -MMD -MP
+            -D__3DS__ -I$(CTRULIB)/include $(OLD) -isystem $(PORTLIBS)/include -I$(BUILD) -std=gnu++20 -fno-rtti -fno-exceptions -Wframe-larger-than=4096 -MMD -MP
 LDFLAGS   = -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(BUILD)/$(OUTPUT).map -Wl,--gc-sections
-LIBS     := -lcitro2d -lcitro3d -lctru -lm
+PORTLIBS := $(DEVKITPRO)/portlibs/3ds
+LIBS     := -L$(PORTLIBS)/lib -lcitro2d -lcitro3d -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lctru -lm
 
 # For the HOME Menu version; see README.md
 MAKEROM    := $(firstword $(wildcard tools/bin/makerom) $(shell command -v makerom))
@@ -29,7 +30,7 @@ BANNERTOOL := $(firstword $(wildcard tools/bin/bannertool) $(shell command -v ba
 # add 1024 whenever either changes.
 CIA_VERSION := 1024
 
-.PHONY: all clean check send cia banner release
+.PHONY: all clean check check-https send-old send cia banner release
 .DEFAULT_GOAL := all
 all: $(OUTPUT).3dsx
 
@@ -58,9 +59,11 @@ $(OUTPUT).cia: $(BUILD)/$(OUTPUT).elf $(APP_ICON) meta/banner.png meta/banner.wa
 
 # The files to attach to a GitHub release, in release/
 release: all cia
-	@mkdir -p release
-	@cp $(OUTPUT).3dsx $(OUTPUT).cia release/
-	@ls -l release
+	@python3 tools/make_release.py
+
+# Rehearse an update: sends a separate copy that believes it is version 0.9.1, so it finds the latest release
+send-old:
+	@$(MAKE) --no-print-directory BUILD=build/old OUTPUT=chipwave-old OLD='-DCHIPWAVE_VERSION=\"0.9.1\"' send
 
 # Redraw the HOME Menu banner and replay its jingle, with the app's own art and synth
 banner:
@@ -68,9 +71,26 @@ banner:
 	c++ -std=c++20 -O2 -DCHIPWAVE_ROOT='"sd"' -DFIXTURES='""' tools/host/shots.cpp source/core/*.cpp source/ui/*.cpp source/platform/storage.cpp -lz -o $(BUILD)/banner
 	$(BUILD)/banner --banner meta/banner.png meta/banner.wav
 
+# The certificate authorities updates are checked against
+$(BUILD)/cacert_pem.h: source/third_party/cacert.pem
+	@mkdir -p $(BUILD)
+	@bin2s -a 4 -H $@ $< > $(BUILD)/cacert_pem.s
+$(BUILD)/cacert_pem.o: $(BUILD)/cacert_pem.h
+	@$(CC) $(ARCH) -c $(BUILD)/cacert_pem.s -o $@
+$(BUILD)/source/platform/https.o: $(BUILD)/cacert_pem.h
+
 # Desktop checks (needs clang++ and zlib): core tests, UI screenshots, random input
 check:
 	@tools/host/run.sh $(BUILD)/check
+
+# Real downloads from GitHub, with the same code the app uses
+check-https: source/third_party/cacert.pem
+	@mkdir -p $(BUILD)/hostinc && cp $< $(BUILD)/cacert_pem
+	@cd $(BUILD) && xxd -i cacert_pem | sed 's/^unsigned/const unsigned/' > cacert_host.c
+	@printf 'extern "C" const unsigned char cacert_pem[];\nextern "C" const unsigned int cacert_pem_len;\n#define cacert_pem_size cacert_pem_len\n' > $(BUILD)/hostinc/cacert_pem.h
+	@cc -c $(BUILD)/cacert_host.c -o $(BUILD)/cacert_host.o
+	c++ -std=c++20 -Wall -I$(BUILD)/hostinc tools/host/test_https.cpp source/platform/https.cpp source/core/update.cpp $(BUILD)/cacert_host.o -lcurl -o $(BUILD)/test_https
+	@$(BUILD)/test_https
 
 # Send to a console running the Homebrew Launcher (press Y there first).
 # If it isn't found automatically: make send IP=192.168.1.23
