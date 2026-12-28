@@ -46,7 +46,7 @@ void App::start() {
 	rescueReady = findRescue();
 	loadSounds();
 	projectNew(proj, "NEW SONG"); // something valid to hold while on the title screen
-	allDirty = true;
+	allDirty = restStale = true;
 	ui::onPress = [] { blip = true; };
 }
 
@@ -97,11 +97,82 @@ void App::flush() {
 
 // ---------------------------------------------------------------- editing
 void App::remember(int pattern, const Pattern& before) {
-	history[historyTop].pattern = pattern; // no temporaries: a pattern would strain the stack
-	history[historyTop].data = before;
+	Snapshot& h = newSnapshot();
+	h.kind = Snapshot::Notes;
+	h.pattern = int16_t(pattern); // no temporaries: a pattern would strain the stack
+	h.data = before;
+}
+App::Snapshot& App::newSnapshot() {
+	Snapshot& h = history[historyTop];
 	historyTop = (historyTop + 1) % UNDO;
 	if (historyCount < UNDO) historyCount++;
 	redoCount = 0; // a new idea replaces what was undone
+	h.whole = -1;
+	h.pattern = int16_t(restView);
+	h.head = rest;
+	snapTick = ui::ticks;
+	headAt = allTag = -1;
+	return h;
+}
+void App::dropSnapshot() {
+	if (!historyCount) return;
+	historyTop = (historyTop + UNDO - 1) % UNDO;
+	historyCount--;
+	gesture = false;
+	snapTick = ~0u;
+	headAt = allTag = -1;
+}
+void App::forgetHistory() {
+	historyCount = redoCount = 0;
+	restStale = true;
+	snapTick = ui::ticks; // nothing done this frame can be taken back
+	headAt = allTag = -1;
+}
+int App::headChange(const ProjectHead& a, const ProjectHead& b) const {
+	const uint8_t *x = reinterpret_cast<const uint8_t*>(&a), *y = reinterpret_cast<const uint8_t*>(&b);
+	for (size_t i = offsetof(ProjectHead, bpm); i < sizeof(ProjectHead); i++) if (x[i] != y[i]) return int(i);
+	return -1;
+}
+const char* App::changeName(int at) const {
+	static const struct { size_t from; const char* name; } parts[] = {
+		{offsetof(ProjectHead, move), "MOVEMENT"}, {offsetof(ProjectHead, filter), "FILTER"}, {offsetof(ProjectHead, mix), "MIXER"}, {offsetof(ProjectHead, synth), "SOUND"},
+		{offsetof(ProjectHead, drum), "DRUM SOUND"}, {offsetof(ProjectHead, kit), "DRUM KIT"}, {offsetof(ProjectHead, songLen), "SONG"}, {offsetof(ProjectHead, patternCount), "PATTERNS"},
+		{offsetof(ProjectHead, synths), "TRACKS"}, {offsetof(ProjectHead, root), "KEY"}, {offsetof(ProjectHead, echoTime), "ECHO"}, {offsetof(ProjectHead, swing), "SWING"},
+		{offsetof(ProjectHead, meter), "TIME SIGNATURE"}, {offsetof(ProjectHead, bpm), "TEMPO"}};
+	if (at >= int(offsetof(ProjectHead, label))) return "SOUND";
+	for (auto& p : parts) if (at >= int(p.from)) return p.name;
+	return "NOTES";
+}
+void App::editedHead() {
+	headDirty = touched();
+	restStale = true;
+	const int at = headChange(rest, proj);
+	if (at < 0) return;
+	const bool touch = ui::touchHeld(), again = headAt >= 0 && historyCount && (touch ? headTouch == touchId : headAt == at && !headTouch && ui::ticks - headTick < 40);
+	if (!again && snapTick != ui::ticks) newSnapshot().kind = Snapshot::Head; // else it belongs to a step there already is
+	if (!again && history[(historyTop + UNDO - 1) % UNDO].kind != Snapshot::Head) return;
+	headAt = at;
+	headTouch = touch ? touchId : 0;
+	headTick = ui::ticks;
+}
+void App::rememberAll(int tag) {
+	restStale = true;
+	if (tag && tag == allTag && historyCount && (tag >= ONCE || ui::ticks - headTick < 60)) { headTick = ui::ticks; return; }
+	Snapshot& h = newSnapshot();
+	h.kind = Snapshot::All;
+	h.pattern = int16_t(view);
+	auto at = [&](int i) -> Snapshot& { return history[(historyTop + UNDO - 1 - i) % UNDO]; }; // 0 = this one
+	int free = -1, oldest = 0;
+	for (int w = 0; w < WHOLES; w++) {
+		bool used = false;
+		for (int i = 1; i < historyCount; i++) if (at(i).whole == w) { used = true; if (i > oldest) oldest = i; }
+		if (!used) free = w;
+	}
+	if (free < 0) { free = at(oldest).whole; historyCount = oldest; } // makes room: the far past goes
+	h.whole = int8_t(free);
+	wholes[free] = proj;
+	allTag = tag;
+	headTick = ui::ticks;
 }
 void App::editPattern() {
 	if (!gesture) {
@@ -118,25 +189,66 @@ void App::undo() {
 	historyTop = (historyTop + UNDO - 1) % UNDO;
 	historyCount--;
 	redoCount++;
-	swapHistory();
+	swapHistory(true);
 }
 void App::redo() {
 	if (!redoCount) { toast("NOTHING TO REDO", pal::peach); return; }
 	held.mode = Grab::None;
 	jamForget();
-	swapHistory();
+	swapHistory(false);
 	historyTop = (historyTop + 1) % UNDO;
 	historyCount++;
 	redoCount--;
 }
-void App::swapHistory() { // the pattern and its snapshot trade places, so it works both ways
+void App::swapHistory(bool back) { // the present and its snapshot trade places, so it works both ways
 	Snapshot& h = history[historyTop];
-	if (h.pattern != view) selectPattern(h.pattern);
-	uint8_t *a = reinterpret_cast<uint8_t*>(&pat()), *b = reinterpret_cast<uint8_t*>(&h.data);
-	for (size_t i = 0; i < sizeof(Pattern); i++) { const uint8_t was = a[i]; a[i] = b[i]; b[i] = was; }
-	gesture = false;
-	patDirty = touched();
+	auto swap = [](void* p, void* q, size_t n) {
+		uint8_t *a = static_cast<uint8_t*>(p), *b = static_cast<uint8_t*>(q);
+		for (size_t i = 0; i < n; i++) { const uint8_t was = a[i]; a[i] = b[i]; b[i] = was; }
+	};
+	if (h.kind == Snapshot::All) jamStop();
+	char names[2][NAME_LEN + 1]; // a song keeps its name
+	memcpy(names[0], proj.name, sizeof names[0]);
+	memcpy(names[1], proj.artist, sizeof names[1]);
+	const int tracks = proj.synths, patterns = proj.patternCount, was = view;
+	int at;
+	if (h.kind == Snapshot::All) {
+		swap(&proj, &wholes[h.whole], sizeof proj);
+		at = headChange(proj, wholes[h.whole]);
+		if (tracks != proj.synths || patterns != proj.patternCount) audioStop();
+		allDirty = true;
+	} else {
+		if (h.kind == Snapshot::Notes) {
+			if (h.pattern != view) selectPattern(h.pattern);
+			swap(&pat(), &h.data, sizeof(Pattern));
+			patDirty = true;
+		}
+		swap(static_cast<ProjectHead*>(&proj), &h.head, sizeof(ProjectHead));
+		at = headChange(proj, h.head);
+		headDirty = true;
+	}
+	memcpy(proj.name, names[0], sizeof names[0]);
+	memcpy(proj.artist, names[1], sizeof names[1]);
+	if (h.kind == Snapshot::All || patterns != proj.patternCount) { // back to the pattern it was about
+		const int to = h.pattern;
+		h.pattern = int16_t(was);
+		view = to < proj.patternCount ? to : proj.patternCount - 1;
+		flush();
+		selectPattern(view);
+	}
+	gesture = meterBase = false;
+	restStale = true;
+	snapTick = ~0u;
+	headAt = allTag = -1;
+	touched();
 	clampView();
+	if (track > proj.synths) track = proj.synths;
+	rowCount = 0;
+	if (h.kind == Snapshot::All) { const int now = track; for (track = T_LEAD; track < proj.tracks(); track++) { buildRows(); frameNotes(); buildRows(); } track = now; }
+	if (track != T_DRUMS) { buildRows(); pitch() = rows[rowOf(pitch())]; showPitch(); }
+	char b[40];
+	snprintf(b, sizeof b, "%s: %s", back ? "UNDONE" : "REDONE", changeName(at));
+	if (at >= 0 || h.kind == Snapshot::All) toast(b, back ? pal::lilac : pal::mint);
 }
 void App::clampView() {
 	if (view >= proj.patternCount) view = proj.patternCount - 1;
@@ -145,7 +257,7 @@ void App::clampView() {
 void App::setDrum(int d, int s, int lv) {
 	if (pat().drums[d][s] == lv) return;
 	editPattern();
-	pat().drums[d][s] = lv;
+	pat().drums[d][s] = uint8_t(lv);
 }
 void App::hearDrum(int d) {
 	flush(); // the preview must use the newest sound
@@ -215,7 +327,7 @@ void App::toggleSlide() { // like the loudness: for the note under the cursor, a
 void App::setLevel(int l) {
 	level = l;
 	if (track == T_DRUMS) {
-		if (pat().drums[drumRow][step]) setDrum(drumRow, step, l);
+		if (const int v = pat().drums[drumRow][step]) setDrum(drumRow, step, hitMake(l, hitTimes(v), hitWhen(v)));
 		if (quiet()) hearDrum(drumRow);
 	} else {
 		int i = roll().at(step, pitch());
@@ -417,6 +529,8 @@ void App::backdrop(int w) {
 // ---------------------------------------------------------------- frame
 void App::update(const Input& real) {
 	Input in = real;
+	if (restStale) { rest = proj; restStale = false; }
+	restView = view;
 	sceneTime++;
 	if (scene == Scene::Splash) {
 		static const uint8_t chime[] = {76, 81, 84, 88}; // played by the real synth
@@ -436,6 +550,8 @@ void App::update(const Input& real) {
 	activate = false;
 	if (lesson != Lesson::Off && !menuOpen) lessonInput(in);
 	ui::frame(in);
+	if (in.touching && !touching) touchId++;
+	touching = in.touching;
 
 	audio::poll(now);
 	for (int d = 0; d < DRUMS; d++) {
@@ -448,6 +564,7 @@ void App::update(const Input& real) {
 	}
 	updateJam();
 	sweepLive(real.cx);
+	if (rollLeft && --rollWait <= 0) { rollLeft--; rollWait = 900 / proj.bpm / hitTimes(rollLast) + 1; audio::send({Command::HitDrum, uint8_t(drumRow), uint8_t(hitLevel(rollLast))}); }
 	if (kitBeat && --kitBeat % 9 == 0) audio::send({Command::HitDrum, uint8_t(kitBeat == 27 ? KICK : kitBeat == 9 ? SNARE : HAT), LEVEL_MID});
 	if (lesson != Lesson::Off) updateLesson();
 	bounce = now.state == Play::Playing && now.step % bar() % proj.beatSteps() < 2 ? 1 : 0;

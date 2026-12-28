@@ -13,6 +13,7 @@ void App::openMenu(Page p) {
 	page = p;
 	focus = scroll = 0;
 	meterBase = keyFromGen = false;
+	visit++;
 	if (p == Page::Transpose) { // always worked out from these, so trying things out loses nothing
 		if (held.mode != Grab::None) drop();
 		memcpy(static_cast<void*>(spare.patterns), proj.patterns, sizeof spare.patterns);
@@ -73,8 +74,8 @@ void App::answer(bool yes) {
 	case Ask::DeletePattern: {
 		int gone = view;
 		audioStop();
+		rememberAll(0);
 		proj.deletePattern(gone);
-		forgetHistory(); // snapshots refer to the old numbering
 		allDirty = touched();
 		view = gone < proj.patternCount ? gone : proj.patternCount - 1;
 		flush();
@@ -182,12 +183,7 @@ int App::songList(int y, int rows, int current) {
 		if (isDemo(k)) text(272 - textW("DEMO"), ry + 9, "DEMO", pal::coral);
 		if ((pressed && touchStarted()) || (act && focus == k)) pick = k;
 	}
-	int bh = rows * 13 - 5;
-	bool up = scroll > 0, dn = scroll + rows < n;
-	if (n > rows) {
-		if (button(284, y + 6, 24, bh, pal::aqua, "^", -1, up ? Normal : Dim) && up) scroll--;
-		if (button(284, y + 10 + bh, 24, bh, pal::aqua, "V", -1, dn ? Normal : Dim) && dn) scroll++;
-	}
+	if (n > rows) scrollbar(286, y + 6, 20, rows * 26 - 6, scroll, n, rows);
 	if (pick >= 0) focus = pick;
 	return pick;
 }
@@ -208,11 +204,7 @@ void App::drawPatterns() {
 		if (startedIn(x, y, 31, 24) && touchStarted()) { focus = i; selectPattern(i); }
 		if (i == view) focusRing(x, y, 31, 24);
 	}
-	bool up = scroll > 0, dn = scroll + 4 < rows;
-	if (rows > 4) {
-		if (button(287, 43, 21, 52, pal::aqua, "^", -1, up ? Normal : Dim) && up) scroll--;
-		if (button(287, 99, 21, 52, pal::aqua, "V", -1, dn ? Normal : Dim) && dn) scroll++;
-	}
+	if (rows > 4) scrollbar(288, 44, 19, 108, scroll, rows, 4);
 	auto reveal = [&] { focus = view; if (focus / 8 > scroll + 3) scroll = focus / 8 - 3; };
 
 	bool room = n < MAX_PATTERNS;
@@ -245,9 +237,9 @@ void App::setMeter(int m) {
 		memcpy(static_cast<void*>(spare.patterns), proj.patterns, sizeof spare.patterns);
 		meterBase = true;
 	}
+	rememberAll(ONCE + visit);
 	proj.meter = m;
 	for (int i = 0; i < MAX_PATTERNS; i++) proj.patterns[i].rebar(spare.patterns[i], proj.barSteps());
-	forgetHistory(); // the snapshots are in the old meter
 	held.mode = Grab::None;
 	step = 0;
 	allDirty = touched();
@@ -345,9 +337,9 @@ void App::drawKey() {
 void App::setTranspose(int by) {
 	by = by < -12 ? -12 : by > 12 ? 12 : by;
 	if (by == moved) return;
+	rememberAll(ONCE + visit);
 	moved = by;
 	jumped = proj.transpose(spare.patterns, movedRoot, by);
-	forgetHistory(); // the snapshots are in the old key
 	allDirty = touched();
 	const int was = track;
 	for (track = T_LEAD; track < proj.tracks(); track++) { buildRows(); frameNotes(); buildRows(); showPitch(); }
@@ -403,9 +395,9 @@ void App::pickPreset(int k, const MySound* own) {
 		if (proj.synths >= SYNTHS) return;
 		if (held.mode != Grab::None) drop();
 		flush();
+		rememberAll(0);
 		proj.addSynth(k);
 		allDirty = touched();
-		forgetHistory(); // older snapshots know nothing about this track
 		track = proj.synths;
 		dress();
 		rowCount = 0;
@@ -422,9 +414,9 @@ void App::pickPreset(int k, const MySound* own) {
 }
 void App::removeTrack() {
 	audioStop();
+	rememberAll(0);
 	proj.removeSynth(track - 1);
 	for (int i = track - 1; i + 1 < SYNTHS; i++) { pitchOf[i] = pitchOf[i + 1]; lowOf[i] = lowOf[i + 1]; }
-	forgetHistory();
 	allDirty = touched();
 	menuOpen = false;
 	rowCount = 0;
@@ -537,7 +529,7 @@ void App::drawMenu() {
 			{{"START", "PLAY / PAUSE"}, {"B", "STOP AND REWIND"}, {"A", "ADD OR REMOVE A STEP OR NOTE"},
 			 {"A+D-PAD", "SHAPE THE NOTE YOU HOLD"}, {"D-PAD", "MOVE THE CURSOR"}, {"L R", "CHANGE TRACK"},
 			 {"X  Y", "NEXT PATTERN, METRONOME"}, {"CIRCLE", "SCROLL NOTES, TEMPO"}, {"SELECT", "PROJECT MENU"}},
-			{{"DRUMS", "TAP STEPS, DRAG TO PAINT"}, {"NOTES", "TAP EMPTY SPACE TO ADD"}, {"", "DRAG SIDEWAYS TO STRETCH"},
+			{{"DRUMS", "TAP, DRAG TO PAINT, HOLD FOR ROLLS"}, {"NOTES", "TAP EMPTY SPACE TO ADD"}, {"", "DRAG SIDEWAYS TO STRETCH"},
 			 {"", "TAP A NOTE TO REMOVE IT, DRAG TO MOVE"}, {"JAM", "PLAY LIVE, AND RECORD WITH REC"}, {"KEYS", "TAP TO HEAR, DRAG TO SCROLL"},
 			 {"NOTE", "SWITCHES TO WHOLE CHORDS"}, {"KEY", "NOTES THAT FIT, AND TRANSPOSE"}, {"GEN", "WRITES CHORDS OR BEATS FOR YOU"}},
 			{{"BARS", "+ BAR MAKES A PATTERN LONGER"}, {"TEMPO", "TAP IT FOR SWING, 3/4, METRONOME"}, {"PATTERN", "> THEN + ADDS A NEW ONE"},
@@ -575,9 +567,9 @@ void App::drawMenu() {
 			{"OPEN ANOTHER PROJECT?", "YOUR UNSAVED CHANGES WILL BE LOST.", "OPEN IT"},
 			{"LEAVE THE STUDIO?", "YOUR UNSAVED CHANGES WILL BE LOST.", "LEAVE"},
 			{"REPLACE SAVED FILE?", "A PROJECT WITH THIS NAME EXISTS.", "REPLACE"},
-			{"DELETE THIS PATTERN?", "IT ALSO LEAVES THE SONG. NO UNDO.", "DELETE"},
+			{"DELETE THIS PATTERN?", "IT ALSO LEAVES THE SONG.", "DELETE"},
 			{"DELETE FOR GOOD?", "", "DELETE"},
-			{"REMOVE THIS TRACK?", "ITS NOTES GO FROM EVERY PATTERN. NO UNDO.", "REMOVE"},
+			{"REMOVE THIS TRACK?", "ITS NOTES GO FROM EVERY PATTERN.", "REMOVE"},
 			{"OPEN THE NEW SONG?", "YOUR OWN UNSAVED CHANGES WILL BE LOST.", "OPEN IT"},
 			{"START THE LESSON?", "YOUR UNSAVED CHANGES WILL BE LOST.", "START"},
 			{"DELETE THIS SOUND?", "SONGS THAT USE IT KEEP THEIR OWN COPY.", "DELETE"},

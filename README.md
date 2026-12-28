@@ -3,9 +3,9 @@
 A pocket chiptune studio for Nintendo 3DS and New Nintendo 3DS, by **Shaky Rattle Team**.
 Step sequencer, piano roll, mixer and song arranger, with every sound synthesised live.
 
-| First song | Studio | Filter | Playing live | Mixer | Title | My Projects | Exporting | Music player | A song from a friend |
+| First song | Studio | Movement | Playing live | Mixer | Title | My Projects | Exporting | Music player | A song from a friend |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ![First song with Blip](docs/lesson.png) | ![Piano roll](docs/screenshot.png) | ![Drawing a filter sweep](docs/filter.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![My Projects](docs/projects.png) | ![Exporting a WAV](docs/export.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
+| ![First song with Blip](docs/lesson.png) | ![Piano roll](docs/screenshot.png) | ![Pump and wobble](docs/movement.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![My Projects](docs/projects.png) | ![Exporting a WAV](docs/export.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
 
 (Pictures rendered by the desktop harness.)
 
@@ -15,12 +15,14 @@ Your guide is **Blip**, the little chip who shares tips on the top screen.
 make a beat, chords and a melody, in the real studio. What you make is yours to save.
 
 - **Drums:** 12 sounds on a step grid, three loudness levels, tone and decay for each. Five kits to switch between: CLASSIC,
-  BREAKS, HOUSE, LO-FI and ARCADE.
+  BREAKS, HOUSE, LO-FI and ARCADE. Hold a step to turn it into a fast roll, or to play it slightly early or late.
 - **Instruments:** up to 8 tracks, each with its own piano roll. 16 presets to start from, 8 waveforms, attack,
   pluck, release and vibrato. Up to 16 notes sound at once. Keep up to 16 sounds of your own under MY SOUNDS and use
   them in any song.
 - **Filter:** a low-pass with resonance for every track, in the SOUND tab. Draw its movement over the pattern with the
   stylus, or sweep it live in JAM with the Circle Pad. BITE makes each note open it for a moment.
+- **Movement:** PUMP ducks a track each time the kick hits. WOBBLE sways its filter or pitch in time with the music. Both
+  are in the SOUND tab, under MOVE.
 - **Key:** optional, 11 scales. The piano roll can show only the notes in the key, and chords are built from it.
 - **Transpose:** move the whole song by up to 12 semitones, key included (KEY, then TRANSPOSE SONG), or one instrument by an
   octave (SOUND tab).
@@ -45,7 +47,8 @@ make a beat, chords and a melody, in the real studio. What you make is yours to 
   It learns whether you tap early or late. Press a pad or key near the bottom for loud, near the top for soft.
 - **Slides:** a note can bend in from the one before, in the piano roll or by dragging across the keys in JAM.
 - **Mixer:** a channel strip per track with fader, level meter, pan, echo, mute and solo. The echo follows the tempo.
-- **Undo and redo:** the last 24 edits.
+- **Undo and redo:** the last 24 edits of any kind, from a single note to a removed track. Of the changes to a whole song at
+  once, such as transposing it, the last four are kept.
 - **Autosave:** unsaved work is backed up a moment after you stop editing. If the battery dies or the app closes, Blip has
   your song at the next start. Your saved files are only changed when you save.
 
@@ -115,7 +118,7 @@ In the mixer, D-Pad left/right picks a track, up/down sets its volume, Circle Pa
 |---|---|---|---|---|
 | START | Play / pause | | X | Next pattern |
 | B | Stop and rewind | | Y | Metronome |
-| A | Add or remove a step or note | | SELECT | Project menu |
+| A | Add or remove a step or note. Hold it on a drum step for rolls and timing | | SELECT | Project menu |
 | A + D-Pad | Stretch or move a note | | Circle Pad up/down | Scroll the piano roll |
 | D-Pad | Move cursor | | Circle Pad left/right | Tempo |
 | L / R | Change track | | ZL / ZR (New 3DS) | Change tab |
@@ -124,7 +127,7 @@ In the JAM tab every button is a drum pad or a piano key, except START, which re
 ZL and ZR change the octave of the piano. Hold the Circle Pad up to play softly, or down to play loudly.
 Push it left to close the track's filter, right to open it.
 
-Everything also works by touch. Drums: tap steps, or drag along a row to paint. Piano roll: tap empty
+Everything also works by touch. Drums: tap steps, drag along a row to paint, or hold a step for rolls and timing. Piano roll: tap empty
 space to add a note and drag sideways to stretch it, drag a note to move it, drag its right end to
 resize it, tap it to remove it. Tap the keys on the left to listen, drag them to scroll. Double tap any slider to
 reset it. A pattern
@@ -144,6 +147,7 @@ choose a key, the pattern number to copy, resize or delete patterns, and + next 
   with higher priority than the UI refills them. The UI only passes it copies and commands under a short lock.
 - **Timing:** an integer clock carries remainders from step to step, so tempo never drifts. Swing moves
   steps by whole clock units in pairs that cancel out.
+- **Rolls and nudges:** each step plans its hits on the same clock, along with the early hits of the step after it.
 - **Song transfer:** UDS (the system's local play service) on its own thread. The receiver asks for the pieces it is
   missing until all have arrived, then the project goes through the same validation as a file.
 - **Backup:** `backup.dat` in the same folder, written 8 KB per frame and swapped in once complete. Saving, or leaving a

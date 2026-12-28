@@ -3,6 +3,22 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.18
+
+- **PUMP makes room for the kick:** each track can duck when the kick hits and swell back. Find it in the new MOVE view of
+  the SOUND tab.
+- **WOBBLE moves a sound by itself:** it sways the filter or the pitch in time with the music, from every 16th to every two
+  bars.
+- **Drum rolls, early and late hits:** hold a step with the stylus, or hold A on it. It can play two, three or four quick
+  hits, or land a little before or after the beat.
+- **Undo works everywhere now:** sounds, the mixer, the filter, tempo, key, the SONG tab, and even deleted patterns and
+  removed tracks. A small note tells you what came back.
+- Long lists have scrollbars instead of arrow buttons: drag them, or tap where you want to go.
+- Most demo songs use the new features, and one was written again from the start.
+- WAV exports include all of this. MIDI files carry the rolls and the timing, but not PUMP and WOBBLE.
+- Songs saved with 0.18 don't open in earlier versions, so a friend you send one to needs 0.18 too. Your older songs open
+  as always.
+
 ## 0.17
 
 - **Every track has a filter now:** cutoff, resonance and bite, next to TONE in the SOUND tab. Draw how it moves over a

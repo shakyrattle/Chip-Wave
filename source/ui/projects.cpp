@@ -242,11 +242,7 @@ void App::drawShelf() {
 		text(90, 74, cardOk ? "YOUR SONGS WILL LIVE HERE." : "NO SD CARD FOUND.", pal::inkSoft);
 		text(90, 88, cardOk ? "TAP NEW TO START ONE." : "SONGS CAN'T BE KEPT FOR NOW.", pal::grey);
 	}
-	if (rows > ROWS) {
-		const bool up = scroll > 0, dn = scroll + ROWS < rows;
-		if (button(292, 64, 18, 64, pal::aqua, "^", -1, up ? Normal : Dim) && up) { scroll--; focus = scroll * COLS; }
-		if (button(292, 132, 18, 64, pal::aqua, "V", -1, dn ? Normal : Dim) && dn) { scroll++; focus = scroll * COLS; }
-	}
+	if (rows > ROWS && scrollbar(292, 64, 18, 133, scroll, rows, ROWS)) focus = scroll * COLS;
 	if (page == Page::Details) return; // the pop-up has its own
 	if (button(212, 208, 102, 25, pal::pink, "RECEIVE", S_WIFI)) { startLink(false); return; }
 	if (button(6, 208, 90, 25, pal::paper, "BACK")) closePage();

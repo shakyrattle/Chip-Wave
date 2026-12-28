@@ -31,6 +31,8 @@ static void panel() {
 
 void App::drawStudio() {
 	measure(proj);
+	if (tab != Tab::Edit || track != T_DRUMS || lesson != Lesson::Off) hitOpen = false;
+	if (hitOpen) ui::enable(false); // only the pop-up answers
 	if (tab != Tab::Song) songPress = songDrag = -1;
 	drawHeader();
 	switch (tab) {
@@ -51,6 +53,9 @@ void App::drawStudio() {
 		bool sel = int(tab) == i;
 		if (button(2 + i * 64, 221, 60, 16, sel ? pal::lemon : pal::paper, names[i], icons[i], sel ? Selected : Normal) && !sel) tab = Tab(i);
 	}
+	if (!hitOpen) return;
+	ui::enable(!menuOpen && intro >= 1);
+	drawHit();
 }
 
 void App::drawHeader() {
@@ -122,6 +127,10 @@ void App::drawDrums() {
 	}
 	for (int s = 0; s < barLen; s += beatLen) gfx::rect(cellX(s), 55, 3, 2, pal::inkSoft);
 
+	auto erase = [&] { // takes away the filled step that was touched
+		if (eraseTick && ticks - eraseTick <= 2) setDrum(paintRow, step, LEVEL_OFF);
+		eraseTick = 0;
+	};
 	if (touchHeld()) { // tap a step, or drag along a row to paint
 		int x = touchX(), y = touchY(), row = y >= DRUM_Y - 2 ? (y - DRUM_Y) / DRUM_ROW : -1, hit = -1;
 		row = row < 0 || row >= DRUMS ? -1 : DRUM_ROWS[row]; // from screen line to drum
@@ -134,19 +143,30 @@ void App::drawDrums() {
 				drumRow = paintRow = row;
 				step = page + hit;
 				paint = pat().drums[row][step] ? LEVEL_OFF : level;
-				setDrum(row, step, paint);
+				hitHold = 0;
+				eraseTick = paint ? 0 : ticks;
+				if (paint) setDrum(row, step, paint);
 				if (paint && quiet()) hearDrum(row);
 			}
-		} else if (paint >= 0 && hit >= 0 && page + hit != step && step / bar() * bar() == page) {
+		} else if (eraseTick) eraseTick = ticks;
+		if (!touchStarted() && paint >= 0 && hit >= 0 && page + hit != step && step / bar() * bar() == page) {
+			erase();
+			hitHold = -1;
 			// A quick swipe jumps several cells between frames: fill in the ones it crossed.
 			for (int to = page + hit, dir = to > step ? 1 : -1; step != to;) {
 				step += dir;
 				if (!pat().drums[paintRow][step] != !paint) setDrum(paintRow, step, paint);
 			}
 			if (paint && quiet()) hearDrum(paintRow);
+		} else if (!touchStarted() && paint >= 0 && hitHold >= 0 && lesson == Lesson::Off) { // resting on it opens its pop-up
+			if (row != paintRow) hitHold = -1;
+			else if (++hitHold > 20) openHit();
 		}
 		col = step % bar();
-	} else paint = -1;
+	} else {
+		if (paint == LEVEL_OFF) erase();
+		paint = hitHold = -1;
+	}
 
 	bool trackOn = proj.audible(T_DRUMS);
 	for (int d = 0; d < DRUMS; d++) {
@@ -157,13 +177,19 @@ void App::drawDrums() {
 		gfx::rect(5, y, 3, CELL_H, sel ? pal::ink : c);
 		text(11, y + 2 - (flash[d] > 0.4f), DRUM_NAME[d], off ? pal::grey : pal::ink);
 		for (int s = 0; s < barLen; s++) {
-			int x = cellX(s), lv = pat().drums[d][page + s];
+			const int v = pat().drums[d][page + s], lv = hitLevel(v);
+			int x = cellX(s);
 			bool hot = live && head == s;
+			if (hitWhen(v)) { // stands a little to the side of its place
+				gfx::rect(x, y, CELL_W, CELL_H, pal::lilac);
+				x += hitWhen(v) == EARLY ? -2 : 2;
+			}
 			if (lv) {
 				int g = hot && flash[d] > 0.5f;
 				blob(x - g, y - g, CELL_W + 2 * g, CELL_H + 2 * g, 2, pal::ink);
 				gfx::rect(x + 2 - g, y + 2 - g, CELL_W - 4 + 2 * g, CELL_H - 4 + 2 * g, hot && flash[d] > 0.3f ? pal::white : c);
 				for (int l = 0; l < lv; l++) gfx::rect(x + 3 + l * (CELL_W < 12 ? 2 : 3), y + CELL_H - 4, CELL_W < 12 ? 1 : 2, 2, pal::ink); // loudness pips
+				for (int k = 1, n = hitTimes(v); k < n; k++) gfx::rect(x + k * CELL_W / n, y + 1, 1, CELL_H - 2, pal::ink); // cut into its hits
 			} else {
 				gfx::rect(x, y, CELL_W, CELL_H, s / beatLen % 2 ? pal::mist : pal::lilac);
 				gfx::rect(x + 1, y + 1, CELL_W - 2, CELL_H - 2, s / beatLen % 2 ? pal::paper : pal::mist);
@@ -306,6 +332,58 @@ void App::drawRoll() {
 	if (r >= 0 && r < ROLL_ROWS) focusRing(ROLL_X + step % bar() * ROLL_W, ROWS_Y + r * ROLL_ROW, ROLL_W - 1, ROLL_ROW - 1);
 }
 
+// ---------------------------------------------------------------- one drum step: how often, and exactly when
+void App::openHit() {
+	hitOpen = true;
+	hitHold = keyHold = paint = -1;
+	eraseTick = 0;
+	keyErase = false;
+	hitRow = 0;
+}
+void App::setHit(int times, int when) {
+	const uint8_t was = pat().drums[drumRow][step], v = hitMake(hitLevel(was), times, when);
+	if (v == was || !was) return;
+	setDrum(drumRow, step, v);
+	if (quiet()) { flush(); rollLast = v; rollLeft = times; rollWait = 0; }
+}
+bool App::hitKeys(uint32_t down, int dx, int dy) { // true: that button was for the pop-up
+	const int v = pat().drums[drumRow][step];
+	if (down & (key::A | key::B | key::Select)) { hitOpen = false; return true; }
+	if (dy) hitRow ^= 1;
+	static const uint8_t order[] = {1, 0, 2}, whens[] = {EARLY, ON_TIME, LATE};
+	if (dx && !hitRow) setHit(hitTimes(v) + dx < 1 ? 1 : hitTimes(v) + dx > ROLL_MAX ? ROLL_MAX : hitTimes(v) + dx, hitWhen(v));
+	if (dx && hitRow) { const int at = order[hitWhen(v)] + dx; if (at >= 0 && at < 3) setHit(hitTimes(v), whens[at]); }
+	if (down & key::Start) return false;
+	return true;
+}
+void App::drawHit() {
+	const int v = pat().drums[drumRow][step];
+	if (!v) { hitOpen = false; return; } // undone, or painted over
+	const int w = 196, h = 82, cx = cellX(step % bar()), cy = DRUM_Y + drumLine(drumRow) * DRUM_ROW;
+	int x = cx + CELL_W / 2 - w / 2;
+	x = x < 6 ? 6 : x > 314 - w ? 314 - w : x;
+	const int y = cy < 118 ? cy + CELL_H + 7 : cy - h - 7, tip = cy < 118 ? y - 4 : y + h; // never over the step itself
+	const bool outside = touchStarted() && !(touchX() >= x && touchX() < x + w && touchY() >= y && touchY() < y + h);
+	focusRing(cx, cy, CELL_W, CELL_H);
+	card(x, y, w, h, pal::paper, pal::inkSoft);
+	gfx::rect(cx + CELL_W / 2 - 3, tip, 7, 4, pal::ink);
+	char b[32];
+	snprintf(b, sizeof b, "%s, STEP %d", DRUM_NAME[drumRow], step % bar() + 1);
+	text(x + 9, y + 9, b, pal::ink);
+	const bool done = button(x + w - 28, y + 5, 22, 16, pal::mint, nullptr, S_CHECK);
+	static const char* const hits[] = {"ONCE", "X2", "X3", "X4"};
+	text(x + 9, y + 34, "ROLL", pal::inkSoft);
+	for (int i = 1; i <= ROLL_MAX; i++)
+		if (button(x + 41 + (i - 1) * 37, y + 28, 34, 18, hitTimes(v) == i ? pal::lemon : pal::paper, hits[i - 1], -1, hitTimes(v) == i ? Selected : Normal)) setHit(i, hitWhen(v));
+	static const char* const whens[] = {"EARLY", "ON TIME", "LATE"};
+	static const uint8_t when[] = {EARLY, ON_TIME, LATE};
+	text(x + 9, y + 61, "TIME", pal::inkSoft);
+	for (int i = 0; i < 3; i++)
+		if (button(x + 41 + i * 50, y + 55, i == 2 ? 45 : 47, 18, hitWhen(v) == when[i] ? pal::aqua : pal::paper, whens[i], -1, hitWhen(v) == when[i] ? Selected : Normal)) setHit(hitTimes(v), when[i]);
+	if (keysLast) hitRow ? focusRing(x + 41, y + 55, 145, 18) : focusRing(x + 41, y + 28, 145, 18);
+	if (done || outside) hitOpen = false;
+}
+
 void App::drawTools() {
 	const int y = 202, h = 13;
 	static const char* lv[] = {"SOFT", "MID", "LOUD"};
@@ -387,9 +465,10 @@ bool App::knob(int x, int y, int w, const char* name, uint8_t& p, Color c, int d
 
 void App::drawSound() {
 	bool moved = false;
-	for (int i = 0; i < 2; i++)
-		if (button(152 + i * 81, 55, 77, 16, filterView == i ? pal::lemon : pal::paper, i ? "FILTER" : "TONE", -1, filterView == i ? Selected : Normal)) filterView = i;
-	const bool small = filterView; // makes room for the sweep
+	static const char* const views[] = {"TONE", "FILTER", "MOVE"};
+	for (int i = 0; i < 3; i++)
+		if (button(152 + i * 54, 55, 50, 16, soundView == i ? pal::lemon : pal::paper, views[i], -1, soundView == i ? Selected : Normal)) soundView = i;
+	const bool small = soundView != TONE; // makes room for the picture below
 	if (track == T_DRUMS) {
 		for (int i = 0; i < DRUMS; i++) { // twelve pads to play and choose from
 			int d = DRUM_ROWS[i], x = 9 + i % 3 * 45, y = small ? 56 + i / 3 * 21 : 58 + i / 3 * 39;
@@ -400,7 +479,7 @@ void App::drawSound() {
 			}
 			if (sel && !small) gfx::rect(x + 6, y + 29, 30, 2, pal::ink);
 		}
-		if (filterView) { drawFilter(); return; }
+		if (small) { soundView == FILTER ? drawFilter() : drawMove(); return; }
 		DrumSound& s = proj.drum[drumRow];
 		const DrumSound& def = DRUM_DEFAULT[drumRow];
 		textShadow(152, 77, DRUM_NAME[drumRow], pal::ink, DRUM_COLOR[drumRow], 2);
@@ -430,7 +509,7 @@ void App::drawSound() {
 			if (!sel) { s.wave = w; editedHead(); }
 			hearNote(pitch());
 		}
-		if (filterView) { drawFilter(); return; }
+		if (small) { soundView == FILTER ? drawFilter() : drawMove(); return; }
 		text(10, 147, "OCTAVE", pal::inkSoft);
 		if (button(54, 142, 41, 19, pal::paper, "DOWN")) shiftOctave(-1);
 		if (button(98, 142, 41, 19, pal::paper, "UP")) shiftOctave(1);
@@ -473,17 +552,9 @@ void App::drawSound() {
 void App::shiftOctave(int dir) {
 	if (held.mode != Grab::None) drop();
 	const int t = track - 1;
-	if (!proj.shiftOctave(t, dir)) { toast(dir > 0 ? "THE HIGHEST NOTE CAN'T GO UP" : "THE LOWEST NOTE CAN'T GO DOWN", pal::peach); return; }
-	redoCount = 0;
-	for (int i = 0; i < historyCount; i++) { // keep undo in step
-		NoteList& l = history[(historyTop + UNDO - 1 - i) % UNDO].data.synth[t];
-		for (int k = 0; k < l.count; k++) {
-			const int to = l.notes[k].pitch + dir * 12;
-			if (to < NOTE_MIN || to > NOTE_MAX) { historyCount = i; break; } // this one can't follow, nor can any before it
-		}
-		if (i >= historyCount) break;
-		for (int k = 0; k < l.count; k++) l.notes[k].pitch += dir * 12;
-	}
+	if (!proj.canShift(t, dir)) { toast(dir > 0 ? "THE HIGHEST NOTE CAN'T GO UP" : "THE LOWEST NOTE CAN'T GO DOWN", pal::peach); return; }
+	rememberAll(10 + track);
+	proj.shiftOctave(t, dir);
 	const int p = pitch() + dir * 12, to = low() + dir * 12;
 	if (p >= NOTE_MIN && p <= NOTE_MAX) pitch() = p;
 	low() = to < NOTE_MIN ? NOTE_MIN : to > NOTE_MAX - 13 ? NOTE_MAX - 13 : to;
@@ -672,11 +743,7 @@ void App::drawSong() {
 		textC(x + 19, y + 7, b, pal::ink);
 		for (int k = 0; k < proj.patterns[p].bars; k++) gfx::rect(x + 12 + k * 4, y + 19, 3, 3, pal::ink);
 	}
-	bool up = songScroll > 0, down = songScroll + 4 < rows;
-	if (rows > 4) {
-		if (button(297, 57, 15, 50, pal::aqua, "^", -1, up ? Normal : Dim) && up) songScroll--;
-		if (button(297, 111, 15, 50, pal::aqua, "V", -1, down ? Normal : Dim) && down) songScroll++;
-	}
+	if (rows > 4 && songDrag < 0) scrollbar(297, 58, 15, 104, songScroll, rows, 4);
 
 	bool on = songCursor < n;
 	if (songDrag >= 0) text(10, 168, "DROP IT WHERE YOU LIKE", pal::inkSoft);
@@ -733,6 +800,7 @@ void App::studioKeys(uint32_t down, uint32_t rep, uint32_t heldKeys) {
 		showPitch();
 		return;
 	}
+	if (hitOpen && hitKeys(down, (rep & key::Right ? 1 : 0) - (rep & key::Left ? 1 : 0), (rep & key::Down ? 1 : 0) - (rep & key::Up ? 1 : 0))) return;
 	if (down & key::Select) { openMenu(Page::Main); return; }
 	if (down & key::B) stop();
 	if (down & key::Y) toggleMetronome();
@@ -775,14 +843,21 @@ void App::studioKeys(uint32_t down, uint32_t rep, uint32_t heldKeys) {
 		if ((down & key::A) && tab == Tab::Sound) track == T_DRUMS ? hearDrum(drumRow) : hearNote(pitch());
 		return;
 	}
+	if (track == T_DRUMS && !touchHeld()) { // a filled step goes when A is let go of; holding A opens its pop-up
+		if (down & key::A) {
+			keyHold = 0;
+			keyErase = pat().drums[drumRow][step] != 0;
+			if (!keyErase) { setDrum(drumRow, step, level); if (quiet()) hearDrum(drumRow); }
+		} else if (keyHold >= 0) {
+			const bool off = dx || dy || !(heldKeys & key::A);
+			if (off && keyErase) setDrum(drumRow, step, LEVEL_OFF);
+			if (off) { keyHold = -1; keyErase = false; }
+			else if (++keyHold > 20 && lesson == Lesson::Off) { openHit(); return; }
+		}
+	}
 	if (dx) selectStep(step + dx);
 	if (track == T_DRUMS) {
 		if (dy) drumRow = DRUM_ROWS[(drumLine(drumRow) + dy + DRUMS) % DRUMS];
-		if (down & key::A) {
-			bool on = pat().drums[drumRow][step];
-			setDrum(drumRow, step, on ? LEVEL_OFF : level);
-			if (!on && quiet()) hearDrum(drumRow);
-		}
 		return;
 	}
 	int by = (rep & key::PadUp ? 1 : 0) - (rep & key::PadDown ? 1 : 0); // circle pad scrolls the roll

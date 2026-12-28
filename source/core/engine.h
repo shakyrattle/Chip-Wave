@@ -68,8 +68,9 @@ private:
 	struct SynthVoice {
 		bool active, attacking, live; // live: held by a finger
 		uint8_t track, pitch;
+		float mod;             // how far the vibrato and the wobble bend it
 		uint16_t lfsr;
-		uint32_t phase, inc, base, born; // inc = base plus vibrato
+		uint32_t phase, inc, base, born; // inc = base, bent by mod
 		uint32_t chord;        // notes that started together share this
 		int32_t glide;         // added to base for each of the next glideLeft samples
 		int glideLeft;
@@ -77,14 +78,18 @@ private:
 		int gate, age;
 	};
 
-	void hitDrum(int d, int level);
+	struct Due { uint32_t at; uint8_t drum, level, again, ahead; }; // a hit later in this step; ahead: it belongs to the next one
+
+	void hitDrum(int d, int level, bool again = false);
+	void planDrums();
+	void playDue();
 	void hitNote(int synth, int pitch, int level, int gate, bool live = false, bool slide = false);
 	void newChord(int synth) { lastChord[synth] = chord[synth]; chord[synth] = ++chords; }
 	void nextStep();
 	float drum(int d);
 	float tone(SynthVoice& v);
 	void start(bool song, int at);
-	void moveFilters(); // towards where they should be right now
+	void moveFilters(); // and everything else that moves with the song, towards where it should be right now
 	float fadeNow() const;
 	void releaseAll();
 
@@ -96,6 +101,9 @@ private:
 	uint32_t clock = 0, stepLen = 1; // integer step clock, see render()
 	uint32_t births = 0, chords = 0, chord[SYNTHS] = {}, lastChord[SYNTHS] = {};
 	uint8_t lastPitch[SYNTHS] = {}; // 0 = nothing to slide from
+	Due due[DRUMS * (ROLL_MAX + 1)];
+	int dues = 0;
+	uint32_t nextDue = ~0u, ahead = 0; // ahead: drums whose early hit has already sounded
 	uint8_t drumHits[DRUMS] = {}, trackHits[TRACKS] = {};
 
 	DrumVoice drums[DRUMS] = {};
@@ -113,6 +121,9 @@ private:
 			return x + (v2 * level - x) * wet;
 		}
 	} filters[TRACKS];
+	float duck[TRACKS], pumpAge = 1e9f, pumpHit = 0; // samples since the last kick, and how hard it was
+	float turn = 0;           // steps since the start: what the wobbles follow
+	uint32_t origin = 0;      // of the pattern being played
 	float fade = 1, crushed[2] = {}, dulled[2] = {};
 	int crushLeft = 0;
 	float gainL[TRACKS] = {}, gainR[TRACKS] = {};

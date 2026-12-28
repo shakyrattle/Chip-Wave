@@ -111,7 +111,7 @@ static int sharing() {
 				if (s == 0xFF) { int type = m[at++], len = m[at++]; ended = type == 0x2F; at += len; } else if (s >> 4 == 0xC) at++; else { int k = m[at], v = m[at + 1]; at += 2; bad += k > 127 || v > 127; if (s >> 4 == 9) { on++; held[s & 15][k]++; } else if (s >> 4 == 8) { off++; held[s & 15][k]--; } } }
 			bad += at != end || !ended; tracks++; longest = t > longest ? t : longest; for (auto& c : held) for (int k : c) stuck += k != 0;
 		}
-		uint32_t want = a->songBars() * a->barSteps() * 120; int notes = 0; for (int i = 0; i < a->slots(); i++) { const Pattern& p = a->patterns[a->slot(i)]; for (int t = 0; t < a->synths; t++) if (a->heard(i, 1 + t)) notes += p.synth[t].count; if (a->heard(i, 0)) for (int d = 0; d < DRUMS; d++) for (int k = 0; k < p.steps(); k++) notes += !a->drum[d].mute && a->drumAt(i, d, k) != 0; }
+		uint32_t want = a->songBars() * a->barSteps() * 120; int notes = 0; for (int i = 0; i < a->slots(); i++) { const Pattern& p = a->patterns[a->slot(i)]; for (int t = 0; t < a->synths; t++) if (a->heard(i, 1 + t)) notes += p.synth[t].count; if (a->heard(i, 0)) for (int d = 0; d < DRUMS; d++) for (int k = 0; k < p.steps(); k++) { const int h = a->drumAt(i, d, k); notes += h && !a->drum[d].mute ? hitTimes(h) : 0; } }
 		CHECK(!bad && at == n && tracks == a->tracks() + 1 && on == notes && off == on && !stuck && longest == want, "%s as MIDI: %d tracks, %d notes (%d expected), %d stuck, %zu KB", a->name, tracks, on, notes, stuck, n / 1024);
 	}
 	{ // WAV
@@ -373,6 +373,32 @@ int main(int argc, char** argv) {
 		r.e->command({Command::Stop}); r.run(400); CHECK(peakNow() == 0, "and fall silent afterwards");
 		for (int k = 0; k < KITS; k++) { Rig q; q.p->kit = k; for (int d = 0; d < DRUMS; d++) q.p->patterns[0].drums[d][d] = 3; q.send(); q.e->command({Command::PlayPattern, 0}); double e = 0, m = 0; auto x = capture(q, 0, 160); for (float v : x) { e += double(v) * v; m = std::max(m, fabs(double(v))); } CHECK(m > 5000 && m < 32767, "the %s kit: peak %.0f, RMS %.1f dBFS", KIT_NAME[k], m, 20 * log10(sqrt(e / x.size()) / 32768)); }
 	}
+	{ // rolls and timing
+		auto when = [](int v, int at, int bpm, bool song) { Rig r; r.p->bpm = bpm; r.p->drum[RIM].volume = 10; r.p->patterns[0].drums[RIM][at] = v; if (song) { r.p->patternCount = 2; r.p->arrange(); r.p->song[0] = 1; r.p->song[1] = 0; } r.send(); r.e->command({song ? Command::PlaySong : Command::PlayPattern, 0, 0}); std::vector<double> t; int seen = 0; for (int b = 0; b < 172 * (song ? 2 : 1); b++) { r.run(1); while (seen != bi.drumHits[RIM]) { seen++; t.push_back(b * double(BLOCK) / SAMPLE_RATE); } } return t; };
+		auto t = when(hitMake(2), 4, 120, false); CHECK(t.size() == 1 && fabs(t[0] - 0.5) < 0.013, "a plain step is on time: %.3f", t[0]);
+		t = when(hitMake(2, 1, LATE), 4, 120, false); CHECK(t.size() == 1 && fabs(t[0] - 0.525) < 0.013, "a late one lags by a fifth of a step: %.3f", t[0]);
+		t = when(hitMake(2, 1, EARLY), 4, 120, false); CHECK(t.size() == 1 && fabs(t[0] - 0.475) < 0.013, "an early one pulls ahead: %.3f", t[0]);
+		t = when(hitMake(2, 4), 1, 60, false); CHECK(t.size() == 4 && fabs(t[1] - 0.3125) < 0.013 && fabs(t[3] - 0.4375) < 0.013, "a roll of four fills its step: %zu hits", t.size());
+		t = when(hitMake(2, 3, EARLY), 0, 120, false); CHECK(t.size() == 4 && t[0] < 0.013 && t[3] > 1.95 && t[3] < 1.99, "an early roll on the first step starts at once, and comes early the next time: %zu hits, %.3f", t.size(), t.size() > 3 ? t[3] : 0);
+		t = when(hitMake(2, 1, EARLY), 0, 120, true); CHECK(t.size() >= 1 && fabs(t[0] - 1.975) < 0.013, "it also reaches back into the part before: %.3f", t.size() ? t[0] : -1);
+		{ Rig r; r.p->patternCount = 1; auto& g = r.p->patterns[0]; for (int s = 0; s < 16; s++) g.drums[HAT][s] = hitMake(2, 1 + s % 4, s % 3); r.send(); r.e->command({Command::PlayPattern, 0}); r.run(172 * 40); const int n = bi.drumHits[HAT]; CHECK(n > 3 && abs(((40 * 40 + 4) % 256) - n) <= 14, "none are lost or doubled over 40 rounds: %d", n); for (int i = 0; i < 30; i++) { r.e->command({Command::Stop}); r.run(1); r.e->command({Command::PlayPattern, 0}); r.run(1 + i); } }
+		{ auto a = std::make_unique<Project>(); projectNew(*a, "M"); a->bpm = 120; auto& g = a->patterns[0]; g.drums[SNARE][0] = hitMake(2, 1, EARLY); g.drums[SNARE][2] = hitMake(3, 4); g.drums[SNARE][3] = hitMake(2, 2, EARLY); g.drums[SNARE][5] = hitMake(2, 2, LATE); std::vector<uint8_t> m(midiEncode(*a, nullptr)); midiEncode(*a, m.data()); std::vector<uint32_t> on; size_t i = 14; i += 8 + be(&m[i + 4], 4); size_t end = i + 8 + be(&m[i + 4], 4); i += 8; uint32_t t = 0; while (i < end) { uint32_t d = 0; do d = d << 7 | (m[i] & 127); while (m[i++] & 128); t += d; int s = m[i++]; if (s == 0xFF) { i++; i += m[i] + 1; } else if (s >> 4 == 12) i++; else { if (s == 0x99) on.push_back(t); i += 2; } }
+		  const std::vector<uint32_t> want = {0, 240, 270, 300, 330, 336, 396, 624, 684}; CHECK(on == want, "MIDI has every roll and nudge at its place (%zu)", on.size()); }
+	}
+	{ // pump and wobble
+		auto level = [](Rig& r, double from, double to) { double e = 0; int n = 0; static std::vector<double> x; static Rig* last; if (last != &r || from == 0) { x = capture(r, 0, 180); last = &r; } for (int i = int(from * SAMPLE_RATE); i < int(to * SAMPLE_RATE); i++) { e += x[i] * x[i]; n++; } return sqrt(e / n); };
+		auto rig = [](Rig& r) { r.p->bpm = 120; r.p->drum[KICK].volume = 0; r.p->synth[0] = {0, WAVE_SAW, 0, 0, 0, 0}; r.p->patterns[0].synth[0].add({0, 69, 16, 2}); };
+		Rig a1; rig(a1); a1.p->patterns[0].drums[KICK][8] = 3; a1.p->move[1].pump = 10; a1.send(); a1.e->command({Command::PlayPattern, 0}); const double before = level(a1, 0, 0.05), high = level(a1, 0.6, 0.95), dip = level(a1, 1.02, 1.06), later = level(a1, 1.5, 1.7); (void)before;
+		CHECK(dip < high * 0.15 && later > high * 0.97, "a kick ducks the pumping track and lets it back: %.0f, %.0f, %.0f", high, dip, later);
+		Rig a2; rig(a2); a2.p->patterns[0].drums[KICK][8] = 3; a2.p->move[2].pump = 10; a2.send(); a2.e->command({Command::PlayPattern, 0}); level(a2, 0, 0.05); CHECK(level(a2, 1.02, 1.06) > high * 0.97, "and leaves the others alone");
+		Rig a3; rig(a3); a3.p->move[1] = {0, 10, 3, 0}; a3.send(); a3.e->command({Command::PlayPattern, 0}); level(a3, 0, 0.05); const double top = level(a3, 1.95, 2), low = level(a3, 0.45, 0.55); CHECK(low < top * 0.5, "the filter wobbles in time, half a bar each: %.0f, %.0f", top, low);
+		for (int m = 0; m < RATES; m++) { Rig q; rig(q); for (auto& v : q.p->move) v = {10, 10, uint8_t(m), uint8_t(m & 1)}; for (auto& v : q.p->filter) v.reso = 10; q.p->patterns[0].drums[KICK][0] = 3; q.send(); q.e->command({Command::PlayPattern, 0}); double top = 0; for (double v : capture(q, 0, 400)) top = std::max(top, fabs(v)); CHECK(top > 500 && top < 32767, "everything at full, wobbling every %s: peak %.0f", RATE_NAME[m], top); }
+		Rig a4; rig(a4); a4.p->synth[0].wave = WAVE_SOFT; a4.p->move[1] = {0, 10, 4, 1}; a4.send(); a4.e->command({Command::PlayPattern, 0}); auto x = capture(a4, 0, 172); auto pitch = [&](double from) { int n = 0; for (int i = int(from * SAMPLE_RATE); i < int((from + 0.2) * SAMPLE_RATE); i++) n += x[i] <= 0 && x[i + 1] > 0; return n / 0.2; }; const double up = pitch(0.4), down = pitch(1.4); CHECK(up > 455 && up < 472 && down > 410 && down < 425, "the pitch sways a semitone: %.0f and %.0f Hz around 440", up, down);
+	}
+	for (int d = 0; d < DEMOS; d++) { // only one demo fades in; the others are there from the first second
+		Rig r; projectDemo(*r.p, d); r.send(); r.e->command({Command::PlaySong, 0, 0}); double e[5] = {}, top = 0; for (double& x : e) { for (double v : capture(r, 0, SAMPLE_RATE / BLOCK)) x += v * v; top = std::max(top, x); } const double dB = 10 * log10(e[0] / top); int moves = 0, hits = 0; for (auto& m : r.p->move) moves += m.pump || m.wobble; for (int i = 0; i < r.p->patternCount; i++) for (auto& row : r.p->patterns[i].drums) for (int v : row) hits += v > 3;
+		CHECK(d == 1 ? r.p->part[0] & PART_FADE_IN && dB < -12 : !(r.p->partOf(0) & PART_FADE_IN) && dB > -4, "%s starts at %.1f dB; %d tracks move, %d rolls and nudges", r.p->name, dB, moves, hits);
+	}
 	{ // the parts of a song
 		Rig r; r.p->bpm = 240; r.p->patternCount = 1; auto& p = r.p->patterns[0]; p.drums[HAT][0] = p.drums[HAT][12] = 2; p.synth[0].add({0, 69, 16, 2}); r.p->synth[0] = {0, WAVE_SQUARE, 0, 0, 0, 0}; r.p->arrange(); for (int i = 0; i < 3; i++) r.p->insertPart(1, 0);
 		r.p->part[1] = 1 << 1; r.p->part[2] = 1; r.p->part[3] = PART_FADE_OUT; r.send(); r.e->command({Command::PlaySong, 0, 0}); auto x = capture(r, 0, 4 * SAMPLE_RATE / BLOCK); double e[8] = {}; for (int i = 0; i < 8; i++) for (int k = 2000; k < 9000; k++) e[i] += fabs(x[i * SAMPLE_RATE / 2 + k]) / 7000;
@@ -389,8 +415,8 @@ int main(int argc, char** argv) {
 	{ // files
 		auto a = std::make_unique<Project>(), b = std::make_unique<Project>(); std::vector<uint8_t> f(MAX_FILE_SIZE + 1);
 		for (int d = 0; d < DEMOS; d++) { projectDemo(*a, d); size_t n = projectEncode(*a, f.data()); CHECK(projectDecode(f.data(), n, *b) == FileResult::Ok && same(*a, *b), "demo %d survives save and load (%zu bytes)", d + 1, n); }
-		projectNew(*a, "BIGGEST"); a->patternCount = MAX_PATTERNS; a->songLen = MAX_SLOTS; a->meter = 8; while (a->synths < SYNTHS) a->addSynth(5); for (auto& l : a->label) strcpy(l, "ELEVEN CHAR"); for (auto& b : a->part) b = PART_ALL; a->kit = KITS - 1; for (auto& f : a->filter) f = {3, 9, 7};
-		for (auto& p : a->patterns) { memset(p.sweep, SWEEP_MAX + 1, sizeof p.sweep); p.bar = 24; p.clear(4); for (auto& l : p.synth) for (int i = 0; i < MAX_NOTES; i++) l.add({uint8_t(i), uint8_t(36 + i % 60), 1, 2}); }
+		projectNew(*a, "BIGGEST"); a->patternCount = MAX_PATTERNS; a->songLen = MAX_SLOTS; a->meter = 8; while (a->synths < SYNTHS) a->addSynth(5); for (auto& l : a->label) strcpy(l, "ELEVEN CHAR"); for (auto& b : a->part) b = PART_ALL; a->kit = KITS - 1; for (auto& f : a->filter) f = {3, 9, 7}; for (auto& m : a->move) m = {10, 10, RATES - 1, 1};
+		for (auto& p : a->patterns) { p.bar = 24; p.clear(4); memset(p.drums, hitMake(3, 4, LATE), sizeof p.drums); memset(p.sweep, SWEEP_MAX + 1, sizeof p.sweep); for (auto& l : p.synth) for (int i = 0; i < MAX_NOTES; i++) l.add({uint8_t(i), uint8_t(36 + i % 60), 1, 2}); }
 		size_t big = projectEncode(*a, f.data()); CHECK(big <= MAX_FILE_SIZE && projectDecode(f.data(), big, *b) == FileResult::Ok && same(*a, *b), "a completely full project survives too (%zu KB)", big / 1024);
 
 		projectDemo(*a, 1); size_t n = projectEncode(*a, f.data()); std::vector<uint8_t> g; int slipped = 0;
@@ -402,23 +428,27 @@ int main(int argc, char** argv) {
 		srand(3); int wrong = 0;
 		for (int i = 0; i < 4000; i++) {
 			std::vector<uint8_t> v(f.begin(), f.begin() + 16 + rand() % (n - 16)); for (int k = 0; k < 6; k++) { size_t at = 16 + rand() % (v.size() - 15); if (at < v.size()) v[at] = rand(); }
-			v[4] = 1 + rand() % 7; uint32_t len = v.size() - 16, c = crc(v.data() + 16, len); memcpy(&v[8], &len, 4); memcpy(&v[12], &c, 4);
+			v[4] = 1 + rand() % 8; uint32_t len = v.size() - 16, c = crc(v.data() + 16, len); memcpy(&v[8], &len, 4); memcpy(&v[12], &c, 4);
 			if (projectDecode(v.data(), v.size(), *b) == FileResult::Ok) wrong += b->patternCount < 1 || b->patternCount > MAX_PATTERNS;
 		}
 		CHECK(!wrong, "4000 forged files are read without a crash");
 		g.assign(f.begin(), f.begin() + n); g[4] = 9; CHECK(projectDecode(g.data(), n, *b) == FileResult::NewerVersion, "newer version is recognised");
 		CHECK(projectDecode((const uint8_t*)"hello world", 11, *b) == FileResult::NotAProject, "foreign file is recognised");
 
+		auto open = [](const char* name, Project& p) { char path[64]; snprintf(path, sizeof path, "tools/host/fixtures/version%s.cwp", name); FILE* h = fopen(path, "rb"); std::vector<uint8_t> v(MAX_FILE_SIZE); size_t k = h ? fread(v.data(), 1, v.size(), h) : 0; if (h) fclose(h); if (projectDecode(v.data(), k, p) != FileResult::Ok) v.clear(); else v.resize(k); return v; };
+		for (const char* name : {"7a", "7b", "7c"}) { // files made by the real 0.17: saved again they gain the motion block and nothing else changes
+			auto v = open(name, *b); std::vector<uint8_t> w(MAX_FILE_SIZE); w.resize(projectEncode(*b, w.data())); size_t extra = b->tracks() * sizeof(Motion), at = 0; while (at < v.size() && (at < 16 || v[at] == w[at])) at++; bool fine = v.size() > 1000 && v[4] == 7 && w.size() == v.size() + extra && b->move[1].rate == 2 && !b->move[1].pump;
+			size_t from = 0; for (size_t i = 16; fine && i <= at; i++) if (!memcmp(&v[i], &w[i + extra], v.size() - i)) from = i; CHECK(fine && from, "%s, saved by Chip Wave 0.17, opens with everything intact", b->name); }
 		FILE* old = fopen("tools/host/fixtures/version1.cwp", "rb"); size_t m = old ? fread(f.data(), 1, f.size(), old) : 0; if (old) fclose(old);
 		CHECK(projectDecode(f.data(), m, *b) == FileResult::Ok, "a project saved by Chip Wave 1 opens");
 		CHECK(!strcmp(b->name, "SUNSET ARCADE") && b->bpm == 124 && b->patternCount == 4 && b->synth[0].wave == WAVE_SAW && b->drum[SNARE].mute, "with its name, tempo and sounds");
 		old = fopen("tools/host/fixtures/version2.cwp", "rb"); g.resize(9999); m = old ? fread(g.data(), 1, g.size(), old) : 0; if (old) fclose(old);
 		{ FILE* f5 = fopen("tools/host/fixtures/version5.cwp", "rb"); std::vector<uint8_t> v(9999); size_t k = f5 ? fread(v.data(), 1, v.size(), f5) : 0; if (f5) fclose(f5); CHECK(projectDecode(v.data(), k, *a) == FileResult::Ok && !strcmp(a->artist, "SHAKY RATTLE TEAM"), "a project saved by Chip Wave 0.8 opens"); }
-		{ FILE* f6 = fopen("tools/host/fixtures/version6.cwp", "rb"); std::vector<uint8_t> v(MAX_FILE_SIZE); size_t k = f6 ? fread(v.data(), 1, v.size(), f6) : 0; if (f6) fclose(f6); auto q = std::make_unique<Project>(); projectDemo(*q, 3); CHECK(k > 6 && v[4] == 6 && projectDecode(v.data(), k, *b) == FileResult::Ok && same(*q, *b), "a project saved by Chip Wave 0.16 opens with everything intact"); }
+		{ FILE* f6 = fopen("tools/host/fixtures/version6.cwp", "rb"); std::vector<uint8_t> v(MAX_FILE_SIZE); size_t k = f6 ? fread(v.data(), 1, v.size(), f6) : 0; if (f6) fclose(f6); auto q = std::make_unique<Project>(); open("7a", *q); CHECK(k > 6 && v[4] == 6 && q->bpm == 78 && v[4] == 6 && projectDecode(v.data(), k, *b) == FileResult::Ok && same(*q, *b), "a project saved by Chip Wave 0.16 opens with everything intact"); }
 		a->artist[0] = 0; a->root = a->scale = 0; a->synth[1].wave = WAVE_SOFT; a->mix[T_BASS].pan = 2;
 		CHECK(projectDecode(g.data(), m, *b) == FileResult::Ok && same(*a, *b), "a project saved by Chip Wave 2 opens with everything intact");
 		old = fopen("tools/host/fixtures/version3.cwp", "rb"); m = old ? fread(g.data(), 1, g.size(), old) : 0; if (old) fclose(old);
-		projectDemo(*a, DEMOS - 1); a->artist[0] = 0; a->drum[BELL].tone = 9; a->mix[3].pan = 1; CHECK(projectDecode(g.data(), m, *b) == FileResult::Ok && same(*a, *b), "a project saved by Chip Wave 0.4 opens with everything intact");
+		open("7b", *a); a->artist[0] = 0; a->drum[BELL].tone = 9; a->mix[3].pan = 1; CHECK(projectDecode(g.data(), m, *b) == FileResult::Ok && same(*a, *b), "a project saved by Chip Wave 0.4 opens with everything intact");
 		old = fopen("tools/host/fixtures/version4.cwp", "rb"); m = old ? fread(g.data(), 1, g.size(), old) : 0; if (old) fclose(old);
 		a->patterns[1].drums[ZAP][5] = 2; CHECK(projectDecode(g.data(), m, *b) == FileResult::Ok && same(*a, *b), "a project saved by Chip Wave 0.6 opens with everything intact");
 		strcpy(a->artist, "ABCDEFGHIJKLMNOPQRST"); { std::vector<uint8_t> v(MAX_FILE_SIZE); size_t k = projectEncode(*a, v.data()); CHECK(projectDecode(v.data(), k, *b) == FileResult::Ok && !strcmp(b->artist, a->artist), "the longest artist name survives"); }

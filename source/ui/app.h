@@ -269,15 +269,27 @@ private:
 	void scrollRoll(int row);
 	void showPitch();
 	bool touched() { sinceEdit = 0; return unkept = dirty = true; } // unsaved, and not in the backup either
-	void editedHead() { headDirty = touched(); }
+	void editedHead();    // call AFTER changing a setting, in the same frame: undo goes back to how the frame began
 	void editPattern();   // call BEFORE changing the pattern: takes the undo snapshot
 	void undo();
 	void redo();
+	struct Snapshot;
+	Snapshot& newSnapshot();
 	void remember(int pattern, const Pattern& before); // a step undo can go back to
-	void swapHistory();
-	void forgetHistory() { historyCount = redoCount = 0; }
+	enum { ONCE = 1000 };  // tags from here on: once per visit of a page, however often it changes
+	void rememberAll(int tag); // call BEFORE changing several patterns or the number of tracks. The same tag soon again is the same step, unless it is 0
+	void dropSnapshot();   // the newest one turned out to change nothing
+	int headChange(const ProjectHead& a, const ProjectHead& b) const; // where the first difference is, -1 = none (the names don't count)
+	const char* changeName(int at) const;
+	void swapHistory(bool back);
+	void forgetHistory();
 	void flush();         // sends edits to the audio thread
-	void setDrum(int d, int s, int level);
+	void setDrum(int d, int s, int hit);
+	void openHit();       // rolls and timing for the step under the cursor
+	void drawHit();
+	void setHit(int times, int when);
+	bool hitKeys(uint32_t down, int dx, int dy);
+	void drawMove();
 	void hearDrum(int d);
 	void hearNote(int p);
 	bool quiet() const { return now.state != Play::Playing && settings.preview; }
@@ -334,9 +346,11 @@ private:
 	int pitchOf[SYNTHS] = {}, lowOf[SYNTHS] = {};
 	uint8_t rows[NOTE_MAX - NOTE_MIN + 1] = {};
 	int rowCount = 0;
-	bool filterView = false;  // the SOUND tab shows the filter
+	enum View { TONE, FILTER, MOVE };
+	int soundView = TONE;     // which part of the sound the SOUND tab shows
 	int sweepAt = -1, sweepTo = 0, waves = 0; // the last step drawn and its value; how fast the ready-made wave is
 	int liveTrack = -1, liveSent = -1, liveStep = -1; // a sweep played with the Circle Pad
+	int rollLeft = 0, rollWait = 0; uint8_t rollLast = 0; // lets you hear the roll just chosen
 	int kitBeat = 0;          // a few hits to introduce a new kit
 	static constexpr int SOUNDS = 16;
 	MySound sounds[SOUNDS] = {};
@@ -358,15 +372,29 @@ private:
 	bool genPlaying = false, keyFromGen = false; // the Key page returns to the generator
 	int genBars = 1;
 	int paint = -1, paintRow = 0;
+	int hitHold = -1;         // frames a drum step has been held, -1 = not any more
+	uint32_t eraseTick = 0;    // a filled step being touched: it goes when it is let go of, unless it was held
+	bool hitOpen = false;     // the pop-up for the step under the cursor
+	int hitRow = 0;
+	int keyHold = -1;         // the same for the A button
+	bool keyErase = false;
 	bool scrollKeys = false;
 	int scrollFrom = 0, scrollY = 0, soundingKey = -1;
 	int idle = 0; // frames since the last edit or cursor move, so "follow" stays polite
 	bool keysLast = true;
 
 	static constexpr int UNDO = 24;
-	struct Snapshot { int pattern; Pattern data; };
+	static constexpr int WHOLES = 4; // changes to everything at once are big, so only a few are kept
+	struct Snapshot { enum Kind : uint8_t { Notes, Head, All } kind; int8_t whole; int16_t pattern; ProjectHead head; Pattern data; };
 	Snapshot history[UNDO];
+	Project wholes[WHOLES];
+	ProjectHead rest;      // the settings as this frame found them
+	int restView = 0;
+	bool restStale = true;
+	uint32_t snapTick = ~0u, headTick = 0, touchId = 0, headTouch = 0; // when the last snapshot and the last change of a setting were made
+	int headAt = -1, allTag = -1, visit = 0;
 	int historyTop = 0, historyCount = 0, redoCount = 0; // undone steps wait above the top
+	bool touching = false;
 	bool gesture = false; // one snapshot per touch or button press
 
 	// what is sounding

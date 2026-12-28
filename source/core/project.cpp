@@ -18,6 +18,7 @@ const Preset PRESET[PRESETS] = {
 	{"HARP", 0.48f, 60, {14, WAVE_TRIANGLE, 0, 6, 7, 0}}, {"WIND", 0.24f, 72, {15, WAVE_NOISE, 6, 6, 0, 6}},
 };
 const char* const KIT_NAME[KITS] = {"CLASSIC", "BREAKS", "HOUSE", "LO-FI", "ARCADE"};
+const char* const RATE_NAME[RATES] = {"1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BARS"};
 const Meter METER[METERS] = {{4, 4}, {3, 4}, {2, 4}, {5, 4}, {6, 8}, {5, 8}, {7, 8}, {9, 8}, {12, 8}};
 const Scale SCALE[SCALES] = {
 	{"OFF", 0xFFF}, {"MAJOR", 0xAB5}, {"MINOR", 0x5AD}, {"DORIAN", 0x6AD}, {"PHRYGIAN", 0x5AB}, {"LYDIAN", 0xAD5},
@@ -186,7 +187,7 @@ void ProjectHead::movePart(int from, int to) {
 int Project::drumAt(int s, int d, int step) const {
 	const Pattern& p = patterns[slot(s)];
 	const int level = p.drums[d][step];
-	if (!step && d == CRASH && s > 0 && partOf(s - 1) & PART_FILL && level < LEVEL_MID) return LEVEL_MID;
+	if (!step && d == CRASH && s > 0 && partOf(s - 1) & PART_FILL && hitLevel(level) < LEVEL_MID) return LEVEL_MID;
 	if (!(partOf(s) & PART_FILL)) return level;
 	const int len = p.bar < 16 ? p.bar / 2 : 8, at = step - (p.steps() - len) + 8 - len;
 	if (step < p.steps() - len) return level;
@@ -213,12 +214,13 @@ void Project::addSynth(int preset) {
 	synth[synths] = PRESET[preset].sound;
 	mix[1 + synths] = {8, PAN_CENTRE, 0, 0, 0};
 	filter[1 + synths] = FILTER_OPEN;
+	move[1 + synths] = MOTION_NONE;
 	memset(label[synths], 0, sizeof label[0]);
 	for (auto& p : part) p &= ~(1 << (1 + synths));
 	for (auto& p : patterns) { p.synth[synths].count = 0; memset(p.sweep[1 + synths], 0, MAX_STEPS); }
 	synths++;
 }
-bool Project::shiftOctave(int t, int dir) {
+bool Project::canShift(int t, int dir) const {
 	for (int i = 0; i < patternCount; i++) {
 		const NoteList& l = patterns[i].synth[t];
 		for (int k = 0; k < l.count; k++) {
@@ -226,6 +228,10 @@ bool Project::shiftOctave(int t, int dir) {
 			if (to < NOTE_MIN || to > NOTE_MAX) return false;
 		}
 	}
+	return true;
+}
+bool Project::shiftOctave(int t, int dir) {
+	if (!canShift(t, dir)) return false;
 	for (int i = 0; i < patternCount; i++) {
 		NoteList& l = patterns[i].synth[t];
 		for (int k = 0; k < l.count; k++) l.notes[k].pitch += dir * 12;
@@ -270,6 +276,7 @@ void Project::removeSynth(int d) {
 		synth[i] = synth[i + 1];
 		mix[1 + i] = mix[2 + i];
 		filter[1 + i] = filter[2 + i];
+		move[1 + i] = move[2 + i];
 		memcpy(label[i], label[i + 1], sizeof label[0]);
 		for (auto& p : patterns) { p.synth[i] = p.synth[i + 1]; memcpy(p.sweep[1 + i], p.sweep[2 + i], MAX_STEPS); }
 	}
@@ -281,6 +288,7 @@ void Project::removeSynth(int d) {
 	memset(label[synths], 0, sizeof label[0]);
 	mix[1 + synths] = {}; // a leftover solo would silence everyone else
 	filter[1 + synths] = FILTER_OPEN;
+	move[1 + synths] = MOTION_NONE;
 	for (auto& p : patterns) { p.synth[synths].count = 0; memset(p.sweep[1 + synths], 0, MAX_STEPS); }
 }
 
@@ -292,13 +300,13 @@ int noteOctave(int note) { return note / 12 - 1; }
 
 // ---------------------------------------------------------------- file format
 // 0 "CWPJ"  4 u16 version  6 u16 header size (16)  8 u32 payload size  12 u32 payload CRC-32
-// Version 7 payload, one byte per field (n = synths):
+// Version 8 payload, one byte per field (n = synths):
 //   name[20], artist[20], bpm, meter, swing, swingWide, root, scale, fold, echoTime, echoFade, n, kit, patternCount, songLen, song[songLen], songLen x u16 PartBits,
-//   12 x {tone, decay, volume, mute}, n x {kind, wave, attack, release, pluck, vibrato}, (1 + n) x {volume, pan, mute, solo, echo}, (1 + n) x {cutoff, reso, bite}, n x label[11],
-//   per pattern: bars, 12 x steps drum levels, n x {count, count x {start, pitch, len, level + 4 if it slides}},
+//   12 x {tone, decay, volume, mute}, n x {kind, wave, attack, release, pluck, vibrato}, (1 + n) x {volume, pan, mute, solo, echo}, (1 + n) x {cutoff, reso, bite}, (1 + n) x {pump, wobble, rate, pitch}, n x label[11],
+//   per pattern: bars, 12 x steps drum hits (level, roll, timing), n x {count, count x {start, pitch, len, level + 4 if it slides}},
 //   (1 + n) x {0, or 1 and steps x sweep}
-// Version 6 had no kit, parts, filters or sweeps. // Version 5 had no echo and no slides. Version 4 had no artist. Version 3 had only the first 8 drums. Version 2 also had no meter..n (4/4, straight, no key, n = 3) and no kind or vibrato.
-static constexpr uint16_t FILE_VERSION = 7;
+// Version 7 had no pump or wobble, and only levels for the drums. Version 6 had no kit, parts, filters or sweeps. // Version 5 had no echo and no slides. Version 4 had no artist. Version 3 had only the first 8 drums. Version 2 also had no meter..n (4/4, straight, no key, n = 3) and no kind or vibrato.
+static constexpr uint16_t FILE_VERSION = 8;
 static constexpr uint32_t HEADER = 16;
 
 static uint32_t crc32(const uint8_t* p, size_t n) {
@@ -340,6 +348,7 @@ size_t projectEncode(const Project& pr, uint8_t* out) {
 	bytes(pr.synth, pr.synths * sizeof(SynthSound));
 	bytes(pr.mix, pr.tracks() * sizeof(Channel));
 	bytes(pr.filter, pr.tracks() * sizeof(Filter));
+	bytes(pr.move, pr.tracks() * sizeof(Motion));
 	for (int i = 0; i < pr.synths; i++) bytes(pr.label[i], LABEL_LEN);
 	for (int i = 0; i < pr.patternCount; i++) {
 		const Pattern& pat = pr.patterns[i];
@@ -367,7 +376,7 @@ size_t projectEncode(const Project& pr, uint8_t* out) {
 	put32(out + 12, crc32(out + HEADER, payload));
 	return HEADER + payload;
 }
-static_assert(sizeof(Note) == 4 && sizeof(DrumSound) == 4 && sizeof(SynthSound) == 6 && sizeof(Channel) == 5 && sizeof(Filter) == 3);
+static_assert(sizeof(Note) == 4 && sizeof(DrumSound) == 4 && sizeof(SynthSound) == 6 && sizeof(Channel) == 5 && sizeof(Filter) == 3 && sizeof(Motion) == 4);
 
 namespace {
 struct Reader { // refuses to run past the end, and remembers any value that was out of range
@@ -427,7 +436,7 @@ static void readV1(Reader& r, Project& o) {
 	while (o.patternCount > 1 && o.patterns[o.patternCount - 1].empty()) o.patternCount--;
 }
 
-static void readV2to7(Reader& r, Project& o, int version) {
+static void readV2to8(Reader& r, Project& o, int version) {
 	const bool v3 = version >= 3;
 	const int drums = version >= 4 ? DRUMS : 8;
 	char name[NAME_LEN + 1];
@@ -469,6 +478,11 @@ static void readV2to7(Reader& r, Project& o, int version) {
 			Filter& f = o.filter[i];
 			f.cutoff = r.take(0, 10); f.reso = r.take(0, 10); f.bite = r.take(0, 10);
 		}
+	if (version >= 8)
+		for (int i = 0; i < o.tracks(); i++) {
+			Motion& m = o.move[i];
+			m.pump = r.take(0, 10); m.wobble = r.take(0, 10); m.rate = r.take(0, RATES - 1); m.pitch = r.take(0, 1);
+		}
 	if (version >= 7)
 		for (int i = 0; i < o.synths; i++) {
 			bool over = false;
@@ -483,7 +497,11 @@ static void readV2to7(Reader& r, Project& o, int version) {
 		Pattern& p = o.patterns[i];
 		p.bars = r.take(1, MAX_BARS);
 		for (int k = 0; k < drums; k++)
-			for (int s = 0; s < p.steps(); s++) p.drums[k][s] = r.take(LEVEL_OFF, LEVEL_LOUD);
+			for (int s = 0; s < p.steps(); s++) {
+				const uint8_t v = r.take(LEVEL_OFF, version >= 8 ? hitMake(LEVEL_LOUD, ROLL_MAX, LATE) : int(LEVEL_LOUD));
+				if (v && !hitLevel(v)) r.ok = false;
+				p.drums[k][s] = v;
+			}
 		for (int t = 0; t < o.synths; t++) {
 			NoteList& l = p.synth[t];
 			int n = r.take(0, MAX_NOTES);
@@ -512,7 +530,7 @@ FileResult projectDecode(const uint8_t* d, size_t size, Project& out) {
 	    get(d + 12, 4) != crc32(d + HEADER, size - HEADER))
 		return FileResult::Corrupt;
 	Reader r{d + HEADER, d + size};
-	version == 1 ? readV1(r, out) : readV2to7(r, out, version);
+	version == 1 ? readV1(r, out) : readV2to8(r, out, version);
 	return r.ok && r.p == r.end ? FileResult::Ok : FileResult::Corrupt;
 }
 
@@ -525,6 +543,7 @@ void projectNew(Project& p, const char* name) {
 	for (auto& pat : p.patterns) { pat.bars = 1; pat.bar = BAR; }
 	memcpy(p.drum, DRUM_DEFAULT, sizeof p.drum);
 	for (auto& f : p.filter) f = FILTER_OPEN;
+	for (auto& m : p.move) m = MOTION_NONE;
 	p.echoTime = 3;
 	p.echoFade = 4;
 	p.mix[T_DRUMS] = {8, PAN_CENTRE, 0, 0, 0};
@@ -532,11 +551,13 @@ void projectNew(Project& p, const char* name) {
 	p.mix[T_CHORDS].volume = 7;
 }
 
-// Drum rows: 'X' loud, 'x' normal, 'o' soft, '.' rest; repeated to fill the pattern.
+// Drum rows: 'X' loud, 'x' normal, 'o' soft, '.' rest; '2' '3' '4' a roll of that many, 't' a soft one of three;
+// '<' normal and '(' soft but early, '>' and ')' late. Repeated to fill the pattern.
 static void beat(Pattern& p, DrumId d, const char* s) {
 	for (int i = 0, n = strlen(s); i < p.steps(); i++) {
-		char c = s[i % n];
-		p.drums[d][i] = c == 'X' ? LEVEL_LOUD : c == 'x' ? LEVEL_MID : c == 'o' ? LEVEL_SOFT : LEVEL_OFF;
+		const char c = s[i % n];
+		p.drums[d][i] = c == 'X' ? hitMake(LEVEL_LOUD) : c == 'x' ? hitMake(LEVEL_MID) : c == 'o' ? hitMake(LEVEL_SOFT) : c >= '2' && c <= '4' ? hitMake(LEVEL_MID, c - '0')
+			: c == 't' ? hitMake(LEVEL_SOFT, 3) : c == '<' || c == '>' ? hitMake(LEVEL_MID, 1, c == '<' ? EARLY : LATE) : c == '(' || c == ')' ? hitMake(LEVEL_SOFT, 1, c == '(' ? EARLY : LATE) : 0;
 	}
 }
 struct Tune { uint8_t start, pitch, len; };
@@ -583,6 +604,9 @@ static void echo(Project& p, int time, int fade, const uint8_t (&send)[7]) {
 	p.echoFade = uint8_t(fade);
 	for (int i = 0; i < 7; i++) p.mix[i].echo = send[i];
 }
+// How far each track ducks under the kick; and a wobble for one track.
+static void pump(Project& p, const uint8_t (&depth)[7]) { for (int i = 0; i < 7; i++) p.move[i].pump = depth[i]; }
+static void sway(Project& p, int track, int depth, int rate, bool pitch = false) { p.move[track] = {p.move[track].pump, uint8_t(depth), uint8_t(rate), pitch}; }
 template <size_t N> static void order(Project& p, const uint8_t (&o)[N]) { memcpy(p.song, o, N); p.songLen = N; }
 
 const char* const DEMO_NAME[DEMOS] = {"BLUE SKY AQUARIUM", "GLASS GARDEN", "GLOSSY MORNING", "RAINY WINDOW", "PIXEL CHASE",
@@ -718,12 +742,12 @@ static void aquarium(Project& p) {
 			g.synth[2].add({uint8_t(at + 14), uint8_t(low), 2, LEVEL_MID});
 		}
 		beat(g, ZAP, i == INTRO || i == DRIFT ? "o.........o....................o" : "..............................o.");
-		beat(g, SHAKER, i == DRIFT ? "o...o...o...o..." : "o.xoo.xoo.xoo.xo");
+		beat(g, SHAKER, i == DRIFT ? "o...o...o...o..." : "o.x)o.x)o.x)o.xt");
 		if (i == INTRO) { g.drums[RIDE][0] = LEVEL_SOFT; continue; }
 		beat(g, RIDE, "x...............................");
 		if (!band) continue;
 		beat(g, KICK, "X.....x.X.....x.");
-		beat(g, RIM, "x..x..x...x..x..x..x..x...x..x..");
+		beat(g, RIM, "x..>..x...x..>..x..>..x...x..>..");
 		beat(g, HAT, "....x.......x...");
 		if (i == GROOVE) continue;
 		beat(g, CLAP, "............o...");
@@ -733,6 +757,9 @@ static void aquarium(Project& p) {
 	static const uint8_t order[] = {INTRO, GROOVE, SKY, WATER, SKY, DRIFT, WATER, SKY, INTRO};
 	memcpy(p.song, order, sizeof order);
 	p.songLen = sizeof order;
+	sway(p, 2, 4, 5); // the water moves
+	sway(p, 1, 2, 3, true);
+	pump(p, {0, 0, 3, 0, 2, 0, 2});
 }
 
 // Slow and clear, like light through leaves: marimba, glass bells and strings in D.
@@ -758,7 +785,7 @@ static void garden(Project& p) {
 		comp(g, 1, c, "x...............", 16);
 		arp(g, 3, c, i == 3 ? "0...2...1...3..." : "0.2.1.3.2.5.3.1.", 2, 12);
 		beat(g, ZAP, "......o.....................o...");
-		beat(g, SHAKER, "o...o...o...o...");
+		beat(g, SHAKER, "o...)...o...)...");
 		if (i) arp(g, 5, c, "...4.....6....5.", 3, 12);
 		if (i >= 2) comp(g, 4, c, "o...............", 16, 2, 12);
 		slides(g, 4, {16, 32, 48}); // the strings lean from chord to chord
@@ -766,11 +793,15 @@ static void garden(Project& p) {
 		bass(g, 2, low[i - 1], "0.........0..5..", 5);
 		beat(g, KICK, "X.........x.....");
 		beat(g, RIM, "....x.......x...");
-		beat(g, HAT, "..o...o...o...o.");
+		beat(g, HAT, "..o...)...o...t.");
 		beat(g, RIDE, "o...............................");
 		i == 1 ? melody(g, one) : melody(g, two);
 	}
 	order(p, {0, 1, 2, 1, 3, 2, 1, 0});
+	p.part[0] = PART_FADE_IN;
+	p.part[7] = PART_FADE_OUT;
+	sway(p, 2, 3, 5, true); // leans like an old tape
+	sway(p, 6, 4, 4);
 }
 
 // The sunniest menu screen of 2007: a light house beat, plucks and glossy chords in E flat.
@@ -799,14 +830,14 @@ static void morning(Project& p) {
 		comp(g, 1, c, "o...............", 15);
 		comp(g, 3, c, "x..x..x...x..x..", 2, 3);
 		arp(g, 4, c, "....5.......7...", 4, 12);
-		beat(g, SHAKER, "o.oxo.oxo.oxo.ox");
+		beat(g, SHAKER, "o.oxo.oxo.oxo.o2");
 		if (i == 0) continue;
 		beat(g, OPEN_HAT, "..o...o...o...o.");
 		beat(g, CLAP, "....x.......x...");
 		if (i == 3) { // the lights go down for a moment; a flute takes over
 			for (const Tune& n : one) if (n.start % 16 < 8) g.synth[5].add({n.start, n.pitch, fit(n.start, n.len + 2), LEVEL_MID});
 			slides(g, 5, {6, 22, 38, 54});
-			for (int s = 48; s < 64; s++) g.drums[SNARE][s] = s < 56 ? (s & 1 ? LEVEL_OFF : LEVEL_SOFT) : LEVEL_MID;
+			for (int s = 48; s < 64; s++) g.drums[SNARE][s] = s >= 56 ? hitMake(LEVEL_MID, s < 60 ? 1 : 2) : s & 1 ? hitMake(LEVEL_OFF) : hitMake(LEVEL_SOFT);
 			continue;
 		}
 		beat(g, KICK, "X...X...X...X...");
@@ -817,6 +848,7 @@ static void morning(Project& p) {
 		if (i == 2) slides(g, 5, {22, 38, 48, 56});
 	}
 	order(p, {0, 1, 2, 1, 2, 3, 1, 2, 0});
+	pump(p, {0, 0, 6, 3, 4, 2, 0});
 }
 
 // Homework, hot chocolate, rain on the glass: slow, swung and dusty.
@@ -844,11 +876,11 @@ static void rain(Project& p) {
 		beat(g, SHAKER, "ooxoooooxooooxoo");
 		comp(g, 1, c, i == 0 ? "x..............." : "x......o..o.....", i == 0 ? 12 : 5);
 		if (i != 1) arp(g, 4, c, "....6......4....", 4, 12);
-		if (i == 0) continue;
 		comp(g, 3, c, "o...............", 16, 3);
-		beat(g, HAT, "x.xox.xox.xox.xo");
+		if (i == 0) continue;
+		beat(g, HAT, "x.)ox.)ox.)ox.xt");
 		beat(g, KICK, "X......x.x......");
-		beat(g, SNARE, "....x.......x..o");
+		beat(g, SNARE, "....>.......>..)");
 		bass(g, 2, low[i == 2], "0......0..5.....", 6);
 		if (i == 1) melody(g, one);
 		if (i == 2) melody(g, two);
@@ -856,6 +888,8 @@ static void rain(Project& p) {
 		if (i == 3) for (const Tune& n : one) if (n.start % 8 == 4) g.synth[5].add({n.start, n.pitch, fit(n.start, 6), LEVEL_MID});
 	}
 	order(p, {0, 1, 2, 1, 3, 2, 1, 0});
+	sway(p, 2, 4, 4, true); // a cassette left in the sun
+	pump(p, {0, 0, 3, 0, 5, 2, 0});
 }
 
 // Three lives left and the boss is right behind you.
@@ -880,7 +914,7 @@ static void chase(Project& p) {
 		g.clear(4);
 		const Chords& c = i == 2 ? b : a;
 		arp(g, 1, c, "0123412301234123", 1, 12);
-		beat(g, HAT, "x.x.x.x.x.x.x.x.");
+		beat(g, HAT, "x.x.x.x.x.x.x.x.x.x.x.2.x.x.x.4.");
 		bass(g, 2, low[i == 2], i == 3 ? "0...0...0...0..." : "0.10.10.0.10.101", 1);
 		if (i == 1 || i == 2) slides(g, 2, {13, 29, 45, 61});
 		if (i == 0) { beat(g, KICK, "X...X...X...X..."); continue; }
@@ -896,11 +930,12 @@ static void chase(Project& p) {
 		beat(g, SNARE, "....X.......X...");
 		beat(g, OPEN_HAT, "..............x.");
 		g.drums[CRASH][0] = LEVEL_MID;
-		for (int s = 60; s < 64; s++) g.drums[s & 1 ? TOM : SNARE][s] = LEVEL_MID;
+		for (int s = 60; s < 64; s++) g.drums[s & 1 ? TOM : SNARE][s] = hitMake(LEVEL_MID, s & 1 ? 1 : 2);
 		i == 1 ? melody(g, one) : melody(g, two);
 		i == 1 ? slides(g, 0, {4, 24, 40, 60}) : slides(g, 0, {8, 24, 36, 48});
 	}
 	order(p, {0, 1, 1, 2, 1, 3, 2, 1, 2, 0});
+	pump(p, {0, 0, 5, 3, 3, 0, 0});
 }
 
 // A sunny square with fountains and a glass dome: marimbas, a whistle and a bossa step in E.
@@ -935,17 +970,19 @@ static void plaza(Project& p) {
 		beat(g, SHAKER, "o.xoo.xoo.xoo.xo");
 		if (i == FOUNTAIN || i == SHADE) arp(g, 4, c, "......7.....6...", 4, 12);
 		if (i == FOUNTAIN) continue;
-		beat(g, RIM, "x..x..x...x..x..x..x...x..x...x.");
+		beat(g, RIM, "x..>..x...x..>..x..>...x..x...>.");
 		bass(g, 2, low[k], i == SHADE ? "0.......5......." : "0.....5.5.....0.", i == SHADE ? 6 : 3);
 		if (i == SHADE) { beat(g, BELL, "o...............o.......o......."); continue; }
 		beat(g, KICK, "X.....x.X.....x.");
 		beat(g, CLAP, "....o.......x...");
-		beat(g, HAT, "..x...x...x...x.");
+		beat(g, HAT, "..x...x...x...t.");
 		comp(g, 5, c, "x..o..x...o..o..", 2, 3);
 		if (k) { tune(g, 0, two); slides(g, 0, {6, 24, 38, 59}); arp(g, 4, c, "7...............", 8, 12); }
 		else { tune(g, 0, one); slides(g, 0, {6, 22, 38, 56}); }
 	}
 	order(p, {FOUNTAIN, SQUARE, DOME, SQUARE, SHADE, DOME, SQUARE, FOUNTAIN});
+	sway(p, 2, 4, 5);
+	pump(p, {0, 0, 4, 2, 0, 0, 2});
 }
 
 // Green hills, a white tower, seeds drifting through a clean blue signal: airy and weightless in D lydian.
@@ -985,13 +1022,16 @@ static void dandelion(Project& p) {
 		beat(g, SHAKER, "o...o...o...o...");
 		if (i == BREEZE) { tune(g, 0, two); slides(g, 0, {6, 22, 38}); while (g.synth[0].count > 6) g.synth[0].removeAt(g.synth[0].count - 1); continue; }
 		beat(g, KICK, "X......x..x.....X..x......x.....");
-		beat(g, SNARE, "....x..o....x..o....x..o.o..x...");
-		beat(g, HAT, "x.xox.xox.xox.xo");
+		beat(g, SNARE, "....>..)....>..)....>..).o..>...");
+		beat(g, HAT, "x.xox.xox.xo3.xo");
 		beat(g, RIDE, "o...............................");
 		if (i == HILLS) { tune(g, 0, two); comp(g, 5, c, "o...............", 16, 2, 12); slides(g, 5, {16, 32, 48}); }
 		else tune(g, 0, one);
 	}
 	order(p, {SEEDS, SIGNAL, HILLS, SIGNAL, BREEZE, HILLS, SIGNAL, SEEDS});
+	sway(p, 2, 3, 5, true);
+	sway(p, 4, 4, 4);
+	pump(p, {0, 0, 4, 2, 0, 0, 3});
 }
 
 // Night flight over the treetops: a chopped-up break at full speed, slow pads and a deep, sliding bass.
@@ -1040,11 +1080,11 @@ static void jungle(Project& p) {
 		// two bars of the break, then the answer: the last snare comes late and the kick trips over itself
 		if (i != CHOPS) {
 			beat(g, KICK,  "X.X.......xX....X.X.......xX....X.X.......X.......XX......X.....");
-			beat(g, SNARE, "....X..o.o..X..o....X..o.o..X..o....X..o.o....X..o..X..o.o....X.");
+			beat(g, SNARE, "....X..o.o..X..t....X..o.o..X..o....X..o.o....X..o..X..o.3....X.");
 			beat(g, RIDE,  "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.......");
 		} else { // the same break, cut into pieces and glued back wrong
 			beat(g, KICK,  "X.X...X.X.....x.X.X.......XX....X..X..X.....X.X.X.......X.......");
-			beat(g, SNARE, "....X..o....X.o.....X.XoX..oX..o....X..o.oX.X......oXoXoX.xxXXXX");
+			beat(g, SNARE, "....X..o....X.3.....X.XoX..oX..t....X..o.oX.X......oXoXoX.x2X2X4");
 			beat(g, RIDE,  "x.x.x.x.x.x.x.x.");
 			beat(g, TOM,   "......................................................o...x.x.x.");
 		}
@@ -1060,6 +1100,8 @@ static void jungle(Project& p) {
 		}
 	}
 	order(p, {MIST, BREAK, FLIGHT, CHOPS, FLIGHT, CLEARING, BREAK, CHOPS, FLIGHT, MIST});
+	sway(p, 2, 5, 5);
+	pump(p, {0, 0, 4, 3, 0, 0, 0});
 }
 
 // Velvet carpet, chandeliers and one last coin: a swinging trio, brass, and a machine that pays out.
@@ -1096,7 +1138,7 @@ static void casino(Project& p) {
 			g.synth[2].add({uint8_t(n * 4), walk[k][n], 4, uint8_t(n % 2 ? LEVEL_MID : LEVEL_LOUD)});
 			if (n % 4 == 3 && i >= HIGH) g.synth[2].add({uint8_t(n * 4 + 2), walk[k][n], 2, LEVEL_SOFT}); // a skip before the bar line
 		}
-		beat(g, RIDE, "x...X.o.x...X.o.");
+		beat(g, RIDE, "x...X.).x...X.).");
 		beat(g, HAT, "....x.......x...");
 		if (i == DOORS) { // only bass, cymbal and a wink from the machines
 			comp(g, 1, c, "......o.........", 3);
@@ -1104,7 +1146,7 @@ static void casino(Project& p) {
 			continue;
 		}
 		beat(g, KICK, "o...o...o...o...");
-		beat(g, SNARE, i == ORGAN ? "......o.......o...o.......x....." "......o...o.......o.....o.x...x." : "......o.......................o...");
+		beat(g, SNARE, i == ORGAN ? "......).......)...).......t....." "......o...o.......o.....o.x...x." : "......).......................t...");
 		if (i == JACKPOT) {
 			comp(g, 1, c, "x.....x.........", 3);
 			comp(g, 5, c, "X.....X...x.....", 2, 3, 12);
@@ -1130,6 +1172,7 @@ static void casino(Project& p) {
 		}
 	}
 	order(p, {DOORS, TABLE, HIGH, TABLE, JACKPOT, ORGAN, HIGH, TABLE, JACKPOT, DOORS});
+	sway(p, 4, 3, 1, true); // the spinning speaker of the organ
 }
 
 // Smoke machine, strobe, no windows: a hammering kick, a squelching acid line and big stabs.
@@ -1172,7 +1215,7 @@ static void warehouse(Project& p) {
 			continue;
 		}
 		beat(g, KICK, "X...X...X...X...");
-		beat(g, HAT, "x.o.x.o.x.o.x.oo");
+		beat(g, HAT, "x.o.x.o.x.o.x.2ox.o.x.o.x.o.x.4o");
 		if (i == DOOR) { beat(g, RIM, "...x..x....x..x."); continue; }
 		beat(g, OPEN_HAT, "..x...x...x...x.");
 		beat(g, CLAP, "....X.......X...");
@@ -1183,9 +1226,11 @@ static void warehouse(Project& p) {
 		beat(g, RIDE, "o...o...o...o...");
 		if (i == RAVE) arp(g, 4, c, "4.6.5.7.4.6.5.7.", 1, 0);
 		if (i == PEAK) { tune(g, 0, riff); slides(g, 0, {8, 22, 40, 54}); }
-		for (int s = 60; s < 64; s++) g.drums[SNARE][s] = LEVEL_MID;
+		for (int s = 60; s < 64; s++) g.drums[SNARE][s] = hitMake(LEVEL_MID, s == 63 ? 4 : 1);
 	}
 	order(p, {DOOR, ACID, RAVE, ACID, SMOKE, PEAK, RAVE, PEAK, SMOKE, PEAK, DOOR});
+	sway(p, 4, 6, 5); // the acid opens and closes over two bars
+	pump(p, {0, 4, 5, 6, 3, 5, 9});
 }
 
 // Late sun, warm bricks, nowhere to be: deep chords, an organ bass and a lazy shuffle.
@@ -1225,11 +1270,11 @@ static void rooftop(Project& p) {
 			continue;
 		}
 		beat(g, KICK, "X...X...X...X...");
-		beat(g, RIM, "...o..o....o..o.");
+		beat(g, RIM, "...)..)....)..t.");
 		if (i == STAIRS) continue;
 		beat(g, OPEN_HAT, "..x...x...x...x.");
 		beat(g, CLAP, "....x.......x...............x.......x..o");
-		beat(g, HAT, "o..oo..oo..oo..o");
+		beat(g, HAT, "o..)o..)o..)o..)");
 		bass(g, 2, low[k], k ? "0..0..1...0..5.." : "0.....0..1.0..5.", 2);
 		comp(g, 3, c, "o...............", 16, 3);
 		if (i == SUN) arp(g, 4, c, "......5......4..", 3, 12);
@@ -1240,6 +1285,8 @@ static void rooftop(Project& p) {
 		}
 	}
 	order(p, {STAIRS, SUN, SKYLINE, SUN, HAZE, SKYLINE, SUN, SKYLINE, STAIRS});
+	pump(p, {0, 0, 4, 4, 7, 2, 6});
+	sway(p, 3, 2, 1, true);
 }
 
 // Wet streets and orange lights from the top deck: a skipping two-step beat under a bass that bends.
@@ -1272,7 +1319,7 @@ static void nightbus(Project& p) {
 		g.clear(4);
 		const int k = i == BRIDGE;
 		const Chords& c = k ? b : a;
-		beat(g, HAT, "x.ox..x.x.ox.ox.");
+		beat(g, HAT, "x.ox..3.x.ox.o2.");
 		if (i == STOP || i == WINDOW) {
 			comp(g, 3, c, "x...............", 16);
 			tune(g, 0, one, i == STOP ? LEVEL_SOFT : LEVEL_MID);
@@ -1285,8 +1332,8 @@ static void nightbus(Project& p) {
 		}
 		beat(g, KICK, "X.........x.....X......x..x.....X.........x..o..X......x..x.....");
 		beat(g, SNARE, "....X..o....X.......X..o....X..o");
-		beat(g, CLAP, "....x.......x...");
-		beat(g, SHAKER, "o.xoo.xoo.xoo.xo");
+		beat(g, CLAP, "....>.......>...");
+		beat(g, SHAKER, "o.x)o.x)o.x)o.x)");
 		beat(g, OPEN_HAT, "..............x.");
 		bass(g, 2, low[k], "0..0..1....0..1.", 2);
 		slides(g, 2, {6, 14, 22, 30, 38, 46, 54, 62});
@@ -1298,6 +1345,8 @@ static void nightbus(Project& p) {
 		} else tune(g, 0, one);
 	}
 	order(p, {STOP, RIDE_ON, BRIDGE, RIDE_ON, WINDOW, BRIDGE, RIDE_ON, BRIDGE, STOP});
+	pump(p, {0, 0, 4, 4, 7, 2, 2});
+	sway(p, 4, 4, 4);
 }
 // The filter over a whole pattern: from one height to another (0 to 40), or swinging between two.
 static void rise(Pattern& p, int track, int from, int to) {
@@ -1346,7 +1395,7 @@ static void marble(Project& p) {
 		const int k = i == FLOOR;
 		const Chords& c = k ? b : a;
 		comp(g, 1, c, k ? "X..x..x...x..x.." : "x..x......x.....", 2);
-		beat(g, SHAKER, "o.xoo.xoo.xoo.xo");
+		beat(g, SHAKER, "o.x)o.x)o.x)o.x)");
 		rise(g, 2, i == LIFT ? 6 : i == DOORS ? 4 : 18, i == LIFT ? 40 : i == DOORS ? 18 : 28);
 		if (i == LIFT) {
 			tune(g, 0, one);
@@ -1358,8 +1407,8 @@ static void marble(Project& p) {
 			continue;
 		}
 		beat(g, KICK, "X...X...X...X...");
-		beat(g, HAT, "o.o.o.oxo.o.oxo.");
-		if (i == DOORS) { beat(g, RIM, "...x..x....x..o."); continue; }
+		beat(g, HAT, "o.o.o.oxo.o.o2o.");
+		if (i == DOORS) { beat(g, RIM, "...x..>....x..t."); continue; }
 		beat(g, OPEN_HAT, "..x...x...x...x.");
 		beat(g, CLAP, "....X.......X...");
 		bass(g, 2, low[k], k ? "0..0..1...0..5.." : "0..0..0...1..0..", 2);
@@ -1371,11 +1420,12 @@ static void marble(Project& p) {
 		beat(g, RIDE, "..o...o...o...o.");
 	}
 	order(p, {DOORS, GROOVE, GROOVE, LIFT, FLOOR, FLOOR, GROOVE, LIFT, FLOOR, FLOOR, DOORS});
-	p.part[0] = PART_FADE_IN;
 	p.part[1] = 1 << 5;
 	p.part[2] = p.part[5] = p.part[8] = PART_FILL;
 	p.part[6] = 1 << T_DRUMS | 1 << T_BASS;
 	p.part[10] = PART_FADE_OUT;
+	pump(p, {0, 2, 5, 5, 8, 3, 7});
+	sway(p, 4, 4, 5);
 }
 // Disco through a filter: one guitar loop, and a hand on the cutoff.
 static void poolside(Project& p) {
@@ -1419,7 +1469,7 @@ static void poolside(Project& p) {
 			continue;
 		}
 		beat(g, KICK, "X...X...X...X...");
-		beat(g, HAT, "x.o.x.o.x.o.x.oo");
+		beat(g, HAT, "x.o.x.o.x.o.x.2o");
 		if (i == WATER) continue;
 		beat(g, OPEN_HAT, "..x...x...x...x.");
 		beat(g, CLAP, "....X.......X...");
@@ -1434,6 +1484,7 @@ static void poolside(Project& p) {
 	p.part[1] = p.part[3] = p.part[6] = PART_FILL;
 	p.part[2] = 1 << 4;
 	p.part[10] = PART_FADE_OUT;
+	pump(p, {0, 2, 7, 5, 9, 4, 5});
 }
 // Two-step: the kick skips, the bass answers, the organ keeps the shop open.
 static void cornershop(Project& p) {
@@ -1464,7 +1515,7 @@ static void cornershop(Project& p) {
 		g.clear(4);
 		const int k = i == NIGHT;
 		const Chords& c = k ? b : a;
-		beat(g, HAT, "x.ox..x.x.ox..xo");
+		beat(g, HAT, "x.ox..3.x.ox..xo");
 		if (i == SHUTTER || i == RAIN) {
 			comp(g, 1, c, "..x..x......x...", 2);
 			comp(g, 3, c, "x...............", 16);
@@ -1477,9 +1528,9 @@ static void cornershop(Project& p) {
 			continue;
 		}
 		beat(g, KICK, "X.........X.....X.....x...X..x..");
-		beat(g, SNARE, "....X..o....X.......X..o....X.oo");
+		beat(g, SNARE, "....X..)....X.......X..)....X.ot");
 		beat(g, CLAP, "....x.......x...");
-		beat(g, SHAKER, "o.xoo.xoo.xoo.xo");
+		beat(g, SHAKER, "o.x)o.x)o.x)o.x)");
 		beat(g, OPEN_HAT, "..............x.");
 		bass(g, 2, low[k], "0..0..1....0..1.", 3);
 		slides(g, 2, {6, 14, 22, 30, 38, 46, 54, 62});
@@ -1499,6 +1550,7 @@ static void cornershop(Project& p) {
 	p.part[3] = p.part[7] = PART_FILL;
 	p.part[5] = 1 << 2;
 	p.part[10] = PART_FADE_OUT;
+	pump(p, {0, 0, 4, 4, 7, 2, 3});
 }
 // Speed garage: four on the floor, and a bass line that can't sit still.
 static void vinyl(Project& p) {
@@ -1541,9 +1593,9 @@ static void vinyl(Project& p) {
 			continue;
 		}
 		beat(g, KICK, "X...X...X...X...X...X...X...X..x");
-		beat(g, HAT, "..o..o..o..o.oo.");
+		beat(g, HAT, "..o..o..o..o.t2.");
 		if (i == NEEDLE) { beat(g, RIM, "...x..o....x..x."); rise(g, 2, 6, 34); continue; }
-		beat(g, SNARE, "....X..o.o..X..o....X..o.o..X.oo");
+		beat(g, SNARE, "....X..).)..X..o....X..).)..X.t2");
 		beat(g, OPEN_HAT, "..x...x...x...x.");
 		if (k) bass(g, 2, low, "0..0..1..0..1.0.", 2);
 		else tune(g, 2, warp, LEVEL_LOUD);
@@ -1560,65 +1612,76 @@ static void vinyl(Project& p) {
 	p.part[1] = 1 << 4 | 1 << 5;
 	p.part[2] = p.part[6] = p.part[9] = PART_FILL;
 	p.part[11] = PART_FADE_OUT;
+	pump(p, {0, 2, 5, 4, 7, 0, 6});
+	sway(p, 2, 3, 3, true); // an uneven turntable
 }
-// Liquid drum and bass: a rolling break, a growling bass far below, and lots of sky.
+// Liquid drum and bass: warm chords, a hook to hum, and a beat that stays out of its way.
 static void satellite(Project& p) {
-	p.bpm = 174;
-	p.root = 6;
+	p.bpm = 172;
+	p.root = 0;
 	p.scale = 2;
 	p.fold = 1;
-	p.kit = 1;
-	band(p, {7, 4, 2, 8, 9, 14}, {{10, 5}, {7, 5}, {9, 4}, {6, 5}, {4, 5}, {9, 7}, {8, 3}});
-	p.synth[1].release = 6;
-	p.synth[2] = {2, WAVE_SAW, 1, 3, 0, 1};
-	p.filter[3] = {3, 3, 3};
-	p.drum[HAT].volume = p.drum[RIDE].volume = 5;
-	p.drum[CRASH].volume = 6;
-	echo(p, 3, 6, {0, 5, 4, 0, 1, 6, 4});
-	static const Chords a = {{57, 61, 64, 66}, {56, 59, 61, 64}, {57, 61, 64, 68}, {57, 61, 64, 66}}; // D maj9, E 6, F# min9, F# min7
-	static const Chords b = {{57, 61, 62, 66}, {56, 59, 61, 64}, {57, 61, 62, 66}, {56, 59, 64, 66}}; // B min9, C# min7, D maj7, E add9
-	static const uint8_t low[2][4] = {{38, 40, 42, 42}, {47, 37, 38, 40}};
-	static const Tune one[] = {{0, 85, 6}, {6, 83, 2}, {8, 81, 6}, {16, 80, 4}, {20, 83, 8}, {32, 85, 6}, {38, 88, 2}, {40, 85, 8}, {50, 83, 4}, {54, 81, 6}};
-	static const Tune two[] = {{0, 90, 6}, {6, 88, 4}, {12, 85, 4}, {16, 83, 4}, {20, 85, 8}, {32, 81, 4}, {36, 85, 4}, {40, 90, 8}, {50, 88, 4}, {54, 83, 8}};
-	enum { LAUNCH, ORBIT, DRIFT, SIGNAL };
-	p.patternCount = 4;
-	for (int i = 0; i < 4; i++) {
+	band(p, {0, 4, 2, 8, 9, 6}, {{10, 5}, {9, 5}, {10, 4}, {5, 5}, {5, 5}, {9, 7}, {7, 6}});
+	p.synth[0] = {0, WAVE_PULSE, 2, 4, 2, 3};
+	p.synth[1].release = 5;
+	p.synth[2] = {2, WAVE_TRIANGLE, 0, 3, 0, 0};
+	p.synth[3].attack = 4;
+	p.synth[4].release = 6;
+	p.filter[1] = {8, 1, 1};
+	p.filter[2] = {7, 2, 3};
+	p.filter[4] = {8, 1, 0};
+	p.drum[KICK] = {5, 4, 9, 0};
+	p.drum[SNARE] = {6, 5, 9, 0};
+	p.drum[HAT].volume = p.drum[RIDE].volume = p.drum[SHAKER].volume = 5;
+	p.drum[CRASH].volume = 5;
+	echo(p, 3, 5, {0, 5, 3, 0, 1, 6, 2});
+	static const Chords a = {{60, 63, 67, 70}, {58, 62, 65, 67}, {58, 60, 63, 67}, {58, 62, 65, 67}}; // Ab maj9, Bb 6, C min7, G min7
+	static const Chords b = {{56, 60, 63, 67}, {58, 62, 65, 67}, {60, 63, 67, 70}, {60, 62, 65, 70}}; // F min9, G min7, Ab maj9, Bb add9
+	static const uint8_t low[2][4] = {{44, 46, 48, 43}, {41, 43, 44, 46}};
+	static const Tune hook[] = {{0, 79, 6}, {6, 82, 2}, {8, 84, 6}, {14, 82, 2}, {16, 77, 12}, {28, 79, 2}, {30, 82, 2}, {32, 79, 6}, {38, 75, 2}, {40, 79, 6}, {46, 84, 2}, {48, 82, 8}, {58, 79, 6}};
+	static const Tune answer[] = {{0, 84, 6}, {6, 87, 6}, {12, 84, 4}, {16, 82, 6}, {22, 79, 2}, {24, 82, 8}, {32, 84, 6}, {38, 87, 6}, {44, 91, 4}, {48, 89, 8}, {56, 86, 4}, {60, 82, 4}};
+	enum { COUNTDOWN, ORBIT, SIGNAL, FAR_SIDE, SILENCE };
+	p.patternCount = 5;
+	for (int i = 0; i < 5; i++) {
 		Pattern& g = p.patterns[i];
 		g.clear(4);
-		const int k = i == SIGNAL;
+		const int k = i == FAR_SIDE;
 		const Chords& c = k ? b : a;
-		comp(g, 3, c, "x...............", 16);
-		if (i == LAUNCH || i == DRIFT) {
-			arp(g, 5, c, "0..2..4...3..2..", 3, 12);
-			comp(g, 1, c, "x......x........", 5);
-			rise(g, 4, i == DRIFT ? 6 : 14, i == DRIFT ? 40 : 30);
-			beat(g, HAT, "o...o...o...o...");
+		comp(g, 3, c, i == COUNTDOWN || i == SILENCE ? "x..............." : "o...............", 16);
+		arp(g, 4, c, i == SIGNAL ? "............7.5." : k ? "0.......5......." : "0.2.3.5...3.2...", i == SIGNAL || k ? 3 : 2, 12);
+		if (i == COUNTDOWN || i == SILENCE) {
+			comp(g, 1, c, i == COUNTDOWN ? "x.....x........." : "x...............", i == COUNTDOWN ? 4 : 12);
+			beat(g, SHAKER, "o...o...o...o...");
 			g.drums[CRASH][0] = LEVEL_SOFT;
-			if (i == LAUNCH) continue;
-			tune(g, 0, one);
-			slides(g, 0, {8, 20, 40});
-			roll(g, 32);
+			rise(g, 2, i == COUNTDOWN ? 20 : 8, i == COUNTDOWN ? 32 : 40);
+			if (i == COUNTDOWN) { beat(g, RIM, "......................................................o...o.xx2."); continue; }
+			tune(g, 0, hook, LEVEL_SOFT); // only the hook is left, and then everything comes back
+			slides(g, 0, {8, 40});
+			bass(g, 2, low[0], "0...............", 14);
+			for (int s = 32; s < 64; s++) if (s >= 48 ? s % 2 == 0 : s % 4 == 0) g.drums[SNARE][s] = hitMake(s < 48 ? LEVEL_SOFT : LEVEL_MID, s < 56 ? 1 : s < 60 ? 2 : 4);
 			continue;
 		}
-		beat(g, KICK,  "X.........X.....X.........X.....X.........X.....X..X......X.....");
-		beat(g, SNARE, "....X..o.o..X..o....X..o.o..X.o.....X..o.o..X..o....X..o.o..X.xx");
-		beat(g, HAT,   "x.o.x.o.x.o.x.o.");
-		beat(g, RIDE,  "..o...o...o...o.");
-		g.drums[CRASH][0] = LEVEL_MID;
-		bass(g, 2, low[k], "0.....0...0..5..", 5);
-		slides(g, 2, {13, 29, 45, 61});
-		wobble(g, 3, k ? 16 : 32, 8, 24);
-		comp(g, 1, c, k ? "..x..x....x....." : "..x.......x..x..", 2);
-		if (k) { tune(g, 0, two); slides(g, 0, {6, 20, 40, 54}); }
-		else arp(g, 4, c, "..........7..6..", 3, 12);
-		arp(g, 5, c, "4..2..5...3..6..", 2, 12);
+		beat(g, KICK,  "X.........X.....X.........X.....X.........X.....X..x......X.....");
+		beat(g, SNARE, "....X.......X......)X.......X.......X.......X..o....X..).o..X..t");
+		beat(g, HAT,   "x.o.x.ooo.o.x.o.x.o.x.o.x.o.x.t.");
+		beat(g, SHAKER, "..)...)...)...).");
+		if (i == ORBIT) g.drums[CRASH][0] = LEVEL_MID;
+		else beat(g, RIDE, "x...x...x...x...");
+		bass(g, 2, low[k], "0.........0.....", 6);
+		bass(g, 2, low[k], i == ORBIT ? "......0.......5." : "......0...1...5.", 2);
+		slides(g, 2, {14, 30, 46, 62});
+		comp(g, 1, c, "...x..x....x....", 2);
+		if (i == ORBIT) continue;
+		k ? tune(g, 0, answer) : tune(g, 0, hook);
+		k ? slides(g, 0, {6, 24, 38, 48}) : slides(g, 0, {8, 16, 40, 48});
+		if (k) comp(g, 5, c, "o...............", 16, 2, 12);
 	}
-	order(p, {LAUNCH, ORBIT, ORBIT, SIGNAL, DRIFT, SIGNAL, ORBIT, SIGNAL, DRIFT, ORBIT, SIGNAL, SIGNAL, LAUNCH});
-	p.part[0] = PART_FADE_IN;
-	p.part[1] = 1 << 5 | 1 << 6;
-	p.part[2] = p.part[6] = p.part[10] = PART_FILL;
-	p.part[9] = 1 << 2;
-	p.part[12] = PART_FADE_OUT;
+	order(p, {COUNTDOWN, ORBIT, SIGNAL, SIGNAL, FAR_SIDE, SILENCE, SIGNAL, FAR_SIDE, ORBIT, SILENCE, SIGNAL, FAR_SIDE, FAR_SIDE, COUNTDOWN});
+	pump(p, {0, 0, 4, 4, 6, 2, 5});
+	sway(p, 4, 3, 5);
+	p.part[1] = p.part[4] = p.part[8] = p.part[12] = PART_FILL;
+	p.part[2] = 1 << 6;
+	p.part[13] = PART_FADE_OUT;
 }
 // Jungle on a worn-out tape: chopped breaks, a siren, a bass you feel before you hear it.
 static void tigers(Project& p) {
@@ -1660,14 +1723,14 @@ static void tigers(Project& p) {
 		}
 		if (i == SHREDS) {
 			beat(g, KICK,  "X.X...X.....X...X...X.....X.X...X.X...X..X..X...X.....X.........");
-			beat(g, SNARE, "....X.oX..X..oX...X...XoX....oX.....X.oX..o.X.Xo..X.XoX.XoxxXXXX");
+			beat(g, SNARE, "....X.oX..X..oX...X...XoX....oX.....X.oX..3.X.Xo..X.XoX.Xox2X2X4");
 			beat(g, HAT,   "x.x.x.x.x.x.x.x.");
 			beat(g, TOM,   "..............................xx..........................x.x...");
 		} else {
 			beat(g, KICK,  "X.X.......XX....X.X.......X.....X.X.......XX....X..X......X.....");
 			beat(g, SNARE, "....X..o.o..X..o....X..o.o....X.....X..o.o..X..o..X...o.o.X...X.");
 			beat(g, RIDE,  "x.x.x.x.x.x.x.x.");
-			beat(g, SHAKER, "...o...o...o...o");
+			beat(g, SHAKER, "...)...)...)...t");
 		}
 		g.drums[CRASH][0] = LEVEL_SOFT;
 		bass(g, 2, low[k], i == SHREDS ? "0..0......1..5.." : "0.........0..5..", i == SHREDS ? 3 : 8);
@@ -1678,10 +1741,11 @@ static void tigers(Project& p) {
 		if (k) { tune(g, 4, one); slides(g, 4, {4, 8, 20, 38, 54}); arp(g, 5, c, "..0...2...1...3.", 2, 12); }
 	}
 	order(p, {TAPE, PROWL, PROWL, POUNCE, SHREDS, POUNCE, GRASS, SHREDS, POUNCE, PROWL, SHREDS, TAPE});
-	p.part[0] = PART_FADE_IN;
 	p.part[1] = 1 << 2;
 	p.part[2] = p.part[5] = p.part[9] = PART_FILL;
 	p.part[11] = PART_FADE_OUT;
+	pump(p, {0, 0, 4, 3, 6, 0, 3});
+	sway(p, 4, 5, 5);
 }
 
 void projectDemo(Project& p, int which) {

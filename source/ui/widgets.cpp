@@ -128,6 +128,26 @@ bool slider(int x, int y, int w, int value, int max, Color fill, int* out, int d
 	*out = value;
 	return value != before;
 }
+bool scrollbar(int x, int y, int w, int h, int& pos, int total, int shown) {
+	static int grip = 0; // where the thumb was taken hold of
+	const int most = total - shown > 0 ? total - shown : 0, before = pos;
+	const int th = h * shown / total < 24 ? 24 : h * shown / total, room = h - th;
+	pos = pos < 0 ? 0 : pos > most ? most : pos;
+	int ty = most ? y + pos * room / most : y;
+	const bool mine = most && startedIn(x - 3, y - 4, w + 9, h + 8);
+	if (mine) {
+		if (started) grip = in.ty >= ty && in.ty < ty + th ? in.ty - ty : th / 2;
+		ty = in.ty - grip;
+		ty = ty < y ? y : ty > y + room ? y + room : ty;
+		pos = room ? ((ty - y) * most + room / 2) / room : 0;
+	}
+	blob(x, y - 1, w, h + 2, 3, pal::ink);
+	blob(x + 1, y, w - 2, h, 2, pal::mist);
+	blob(x, ty - 1, w, th + 2, 3, pal::ink);
+	gfx::rectV(x + 1, ty + 1, w - 2, th - 2, mine ? pal::white : pal::white, mine ? pal::lemon : pal::aqua);
+	for (int i = -1; i <= 1; i++) gfx::rect(x + 5, ty + th / 2 + i * 4, w - 10, 2, pal::ink);
+	return pos != before;
+}
 bool fader(int x, int y, int w, int h, int value, int max, Color fill, float level, int* out, int def) {
 	bool mine = startedIn(x, y - 5, w, h + 10); // the whole strip, not just the cap
 	int before = value;

@@ -23,6 +23,14 @@ enum DrumId : uint8_t { KICK, SNARE, CLAP, HAT, OPEN_HAT, TOM, BELL, CRASH, RIM,
 enum Wave : uint8_t { WAVE_SQUARE, WAVE_TRIANGLE, WAVE_SAW, WAVE_NOISE, WAVE_PULSE, WAVE_SOFT, WAVE_THIN, WAVE_ORGAN, WAVE_COUNT };
 enum Level : uint8_t { LEVEL_OFF, LEVEL_SOFT, LEVEL_MID, LEVEL_LOUD };
 
+// A drum step: bits 0-1 Level, 2-3 extra hits (a roll within the step), 4-5 When. 0 = silent.
+enum When : uint8_t { ON_TIME, EARLY, LATE };
+constexpr int NUDGE = 5, ROLL_MAX = 4; // early and late are a fifth of a step
+constexpr int hitLevel(int v) { return v & 3; }
+constexpr int hitTimes(int v) { return (v >> 2 & 3) + 1; }
+constexpr int hitWhen(int v) { return v >> 4 & 3; }
+constexpr uint8_t hitMake(int level, int times = 1, int when = ON_TIME) { return uint8_t(level ? level | (times - 1) << 2 | when << 4 : 0); }
+
 struct Note {
 	uint8_t start, pitch, len;
 	uint8_t level : 2;
@@ -42,7 +50,7 @@ struct NoteList {
 struct Pattern {
 	uint8_t bars;
 	uint8_t bar; // steps per bar: the same in every pattern of a project
-	uint8_t drums[DRUMS][MAX_STEPS]; // Level per step
+	uint8_t drums[DRUMS][MAX_STEPS]; // hitMake()
 	NoteList synth[SYNTHS];
 	uint8_t sweep[TRACKS][MAX_STEPS]; // the filter drawn over time: 0 = not here, else 1 + cutoff * 4
 	bool swept(int track) const;
@@ -60,6 +68,10 @@ struct DrumSound { uint8_t tone, decay, volume, mute; };
 struct SynthSound { uint8_t kind, wave, attack, release, pluck, vibrato; }; // pluck 0 = held, 10 = short
 struct Filter { uint8_t cutoff, reso, bite; }; // low-pass; cutoff 10 = open, bite: how far each note opens it
 constexpr Filter FILTER_OPEN = {PARAM_MAX, 0, 0};
+struct Motion { uint8_t pump, wobble, rate, pitch; }; // pump: how far each kick ducks the track; wobble: of the filter, or of the pitch
+constexpr int RATES = 6;
+constexpr Motion MOTION_NONE = {0, 0, 2, 0};
+extern const char* const RATE_NAME[RATES]; // how long one wobble takes
 struct Channel { uint8_t volume, pan, mute, solo, echo; }; // echo: how much is sent to it
 
 extern const DrumSound DRUM_DEFAULT[DRUMS];
@@ -102,6 +114,7 @@ struct ProjectHead {
 	SynthSound synth[SYNTHS];
 	Channel mix[TRACKS];
 	Filter filter[TRACKS];
+	Motion move[TRACKS];
 	char label[SYNTHS][LABEL_LEN + 1]; // the name of a sound of your own, "" for the presets
 
 	int slots() const { return songLen ? songLen : patternCount; }
@@ -115,6 +128,7 @@ struct ProjectHead {
 	int tracks() const { return 1 + synths; }
 	int barSteps() const { return METER[meter].beats * 16 / METER[meter].unit; }
 	int beatSteps() const; // where the metronome clicks
+	int rateSteps(int rate) const { return rate < 4 ? 1 << rate : barSteps() * (rate - 3); }
 	int stepUnits(int stepInBar) const; // swung length of a step: 20 = straight
 	bool inScale(int pitch) const { return !scale || SCALE[scale].notes >> ((pitch + 12 - root) % 12) & 1; }
 	int scaleMove(int pitch, int by) const; // `by` scale notes up or down, within the playable range
@@ -124,12 +138,13 @@ struct Project : ProjectHead {
 	Pattern patterns[MAX_PATTERNS];
 	int songBars() const;
 	int barsBefore(int slot) const;
-	int drumAt(int slot, int drum, int step) const; // Level in the song, with the fills
+	int drumAt(int slot, int drum, int step) const; // as in the song, with the fills
 	void arrange();               // turns the automatic order into an editable one
 	void deletePattern(int i);    // also fixes up the song
 	void addSynth(int preset);
 	void removeSynth(int i);
-	bool shiftOctave(int synth, int dir); // the track's notes in every pattern; false (and no change) if any would leave the range
+	bool canShift(int synth, int dir) const; // would all its notes stay in range an octave up or down?
+	bool shiftOctave(int synth, int dir); // the track's notes in every pattern; false (and no change) if not
 	// Everything but the drums, `by` semitones from `base` (MAX_PATTERNS patterns) and the key root it had.
 	// A track that would leave the range moves by an octave as well. Returns a bit per synth that did.
 	uint32_t transpose(const Pattern* base, int baseRoot, int by);
@@ -137,7 +152,7 @@ struct Project : ProjectHead {
 
 enum class FileResult { Ok, NotAProject, NewerVersion, Corrupt, IoError, NoCard };
 
-constexpr size_t MAX_FILE_SIZE = 16 + 512 + MAX_PATTERNS * (1 + DRUMS * MAX_STEPS + SYNTHS * (1 + MAX_NOTES * 4) + TRACKS * (1 + MAX_STEPS)) + MAX_SLOTS * 2 + SYNTHS * LABEL_LEN + 32;
+constexpr size_t MAX_FILE_SIZE = 16 + 512 + MAX_PATTERNS * (1 + DRUMS * MAX_STEPS + SYNTHS * (1 + MAX_NOTES * 4) + TRACKS * (1 + MAX_STEPS)) + MAX_SLOTS * 2 + SYNTHS * LABEL_LEN + TRACKS * sizeof(Motion) + 32;
 size_t projectEncode(const Project& p, uint8_t* out); // out must hold MAX_FILE_SIZE; returns the length
 // On anything but Ok, `out` holds rubbish: decode into a spare project first.
 FileResult projectDecode(const uint8_t* data, size_t size, Project& out);

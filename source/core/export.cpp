@@ -61,6 +61,42 @@ void mixer(TrackWriter& t, int channel, const Channel& c) {
 }
 }
 
+// One step of the drums with its rolls, and the early hits of the step after it. Every note ends within the step.
+static void drumStep(TrackWriter& t, const Project& p, int slot, int step, uint32_t from) {
+	struct Event { uint32_t at; uint8_t on, key, velocity; } ev[DRUMS * (ROLL_MAX + 1) * 2];
+	int n = 0;
+	const Pattern& pat = p.patterns[p.slot(slot)];
+	const uint32_t len = p.stepUnits(step % pat.bar) * TICKS_PER_UNIT, shift = len / NUDGE;
+	const bool turn = step + 1 >= pat.steps();
+	const int nextSlot = slot + turn, nextStep = turn ? 0 : step + 1;
+	const bool here = p.heard(slot, T_DRUMS), next = nextSlot < p.slots() && p.heard(nextSlot, T_DRUMS);
+	for (int d = 0; d < DRUMS; d++) {
+		if (p.drum[d].mute) continue;
+		auto add = [&](int v, uint32_t at, uint32_t end) {
+			const int loud = VELOCITY[hitLevel(v)] * p.drum[d].volume / 8;
+			ev[n++] = {from + at, 1, DRUM_KEY[d], uint8_t(loud < 1 ? 1 : loud > 127 ? 127 : loud)};
+			ev[n++] = {from + end, 0, DRUM_KEY[d], 0};
+		};
+		const int v = here ? p.drumAt(slot, d, step) : 0, w = next ? p.drumAt(nextSlot, d, nextStep) : 0;
+		const bool soon = w && hitWhen(w) == EARLY;
+		if (v) {
+			const int times = hitTimes(v), when = hitWhen(v);
+			auto start = [&](int k) { return len * k / times + (when == LATE ? shift : 0) - (when == EARLY && k ? shift : 0); };
+			for (int k = when == EARLY && (slot || step) ? 1 : 0; k < times; k++) {
+				const uint32_t last = soon ? len - shift : len;
+				uint32_t end = k + 1 < times ? start(k + 1) : last;
+				if (end > last && start(k) < last) end = last;
+				if (end <= start(k)) end = len;
+				add(v, start(k), end);
+			}
+		}
+		if (soon) add(w, len - shift, len);
+	}
+	for (int i = 1; i < n; i++) // in order, and a note ends before the next one starts
+		for (int k = i; k && (ev[k].at < ev[k - 1].at || (ev[k].at == ev[k - 1].at && ev[k].on < ev[k - 1].on)); k--) { const Event e = ev[k]; ev[k] = ev[k - 1]; ev[k - 1] = e; }
+	for (int i = 0; i < n; i++) { t.now = ev[i].at; t.message(ev[i].on ? 0x99 : 0x89, ev[i].key, ev[i].velocity); }
+}
+
 size_t midiEncode(const Project& p, uint8_t* out) {
 	Sink s{out};
 	s.bytes("MThd", 4);
@@ -99,9 +135,7 @@ size_t midiEncode(const Project& p, uint8_t* out) {
 			const bool here = p.heard(slot, track);
 			for (int step = 0; step <= pat.steps(); step++) { // one extra, to end the notes that last until the bar line
 				t.now = at;
-				if (drums) {
-					for (int d = 0; d < DRUMS; d++) if (step && on && here && !p.drum[d].mute && p.drumAt(slot, d, step - 1)) t.message(0x89, DRUM_KEY[d], 0);
-				} else if (on && here) {
+				if (!drums && on && here) {
 					const NoteList& l = pat.synth[synth];
 					for (int i = 0; i < l.count; i++) if (l.notes[i].start + l.notes[i].len == step) t.message(0x80 | channel, l.notes[i].pitch, 0);
 				}
@@ -114,10 +148,7 @@ size_t midiEncode(const Project& p, uint8_t* out) {
 				const int cut = pat.sweep[track][step] ? (pat.sweep[track][step] - 1) * 127 / SWEEP_MAX : p.filter[track].cutoff * 127 / PARAM_MAX;
 				if (cut != cutoff) t.message(0xB0 | channel, 74, cutoff = cut);
 				if (drums) {
-					for (int d = 0; d < DRUMS; d++) {
-						const int level = p.drumAt(slot, d, step), v = VELOCITY[level] * p.drum[d].volume / 8;
-						if (on && here && !p.drum[d].mute && level) t.message(0x99, DRUM_KEY[d], v < 1 ? 1 : v > 127 ? 127 : v);
-					}
+					if (on) drumStep(t, p, slot, step, at);
 				} else if (on && here) {
 					const NoteList& l = pat.synth[synth];
 					for (int i = 0; i < l.count; i++) if (l.notes[i].start == step) t.message(0x90 | channel, l.notes[i].pitch, VELOCITY[l.notes[i].level]);

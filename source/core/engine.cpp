@@ -110,6 +110,7 @@ static constexpr KitTone KIT[KITS] = {{false, 1, 1, 1}, {false, 1, 0.78f, 1.7f},
 
 Engine::Engine() {
 	projectNew(proj, "");
+	for (auto& d : duck) d = 1;
 	for (int i = 0; i < 32; i++) {
 		table[WAVE_SQUARE][i] = i < 16 ? 0.8f : -0.8f;
 		table[WAVE_PULSE][i] = i < 8 ? 1.2f : -0.4f; // 25% duty, centred on zero
@@ -141,6 +142,10 @@ void Engine::start(bool song, int at) {
 		pattern = queued = at < proj.patternCount ? at : 0;
 	}
 	fade = song ? fadeNow() : 1;
+	dues = 0;
+	nextDue = ~0u;
+	ahead = 0;
+	origin = song ? uint32_t(proj.barsBefore(slot) * proj.barSteps()) : 0;
 	step = upcoming = lead = leadLeft = 0;
 	clock = stepLen = STEP_CLOCK; // fire step 1 on the very first sample
 	state = Play::Playing;
@@ -161,6 +166,8 @@ void Engine::command(const Command& c) {
 		break;
 	case Command::Stop:
 		state = Play::Stopped;
+		dues = 0;
+		nextDue = ~0u;
 		step = upcoming = slot = lead = leadLeft = 0;
 		pattern = queued;
 		releaseAll();
@@ -197,7 +204,7 @@ void Engine::command(const Command& c) {
 	}
 }
 
-void Engine::hitDrum(int d, int level) {
+void Engine::hitDrum(int d, int level, bool again) {
 	const DrumSound& s = proj.drum[d];
 	const DrumRecipe& r = RECIPE[proj.kit][d];
 	drumHits[d]++;
@@ -207,7 +214,8 @@ void Engine::hitDrum(int d, int level) {
 	DrumVoice& v = drums[d];
 	v.active = true;
 	v.age = 0;
-	v.amp = LEVEL_GAIN[level] * vol * vol * r.gain * 1.4f;
+	v.amp = LEVEL_GAIN[level] * vol * vol * r.gain * (again ? 1.1f : 1.4f); // a roll starts with its strongest hit
+	if (d == KICK) { pumpAge = 0; pumpHit = level == LEVEL_LOUD ? 1 : level == LEVEL_MID ? 0.85f : 0.6f; }
 	v.phase = v.phase2 = 0x40000000u; // near the triangle's zero crossing
 	v.freq = mixf(r.from[0], r.from[1], t);
 	v.freqEnd = mixf(r.to[0], r.to[1], t);
@@ -322,7 +330,7 @@ float Engine::tone(SynthVoice& v) {
 	if (v.glideLeft) {
 		v.base += uint32_t(v.glide);
 		if (!--v.glideLeft) v.base = noteInc[v.pitch];
-		v.inc = v.base;
+		v.inc = v.base + int32_t(v.base * v.mod);
 	}
 	if (v.gate > 0) {
 		v.gate--;
@@ -373,14 +381,17 @@ void Engine::nextStep() {
 	lead = 0;
 	if (pattern >= proj.patternCount) pattern = 0; // it may have just been deleted
 	if (!songMode && queued != pattern && queued < proj.patternCount && upcoming % proj.barSteps() == 0) {
+		origin += upcoming;
 		pattern = queued;
 		upcoming = 0;
 	}
 	if (upcoming >= proj.patterns[pattern].steps()) {
+		origin += upcoming;
 		upcoming = 0;
 		if (songMode) {
 			if (++slot >= proj.slots()) {
 				slot = 0;
+				origin = 0;
 				if (!loopSong) { // let the last notes ring out
 					state = Play::Stopped;
 					finished++;
@@ -401,11 +412,8 @@ void Engine::nextStep() {
 		return (units - 2) * (SAMPLE_RATE * 3) / (proj.bpm * 4);
 	};
 	auto heard = [&](int t) { return songMode ? proj.heard(slot, t) : proj.audible(t); };
-	if (heard(T_DRUMS))
-		for (int d = 0; d < DRUMS; d++) {
-			const int level = songMode ? proj.drumAt(slot, d, step) : p.drums[d][step];
-			if (level && !proj.drum[d].mute) hitDrum(d, level);
-		}
+	planDrums();
+	playDue(); // before the notes, so that a kick on this step ducks them
 	for (int t = 0; t < proj.synths; t++) {
 		if (!heard(1 + t)) continue;
 		const NoteList& l = p.synth[t];
@@ -419,6 +427,56 @@ void Engine::nextStep() {
 		}
 	}
 	if (metronome && step % bar % proj.beatSteps() == 0) clk = {0, hz(step % bar ? 1100 : 1650), 0.22f, 0.9955f};
+}
+
+// The hits of this step, and the early ones of the step to come.
+void Engine::planDrums() {
+	dues = 0;
+	const uint32_t shift = stepLen / NUDGE;
+	auto hit = [&](int in, int sl, int d, int s) { return proj.drum[d].mute ? 0 : songMode ? proj.drumAt(sl, d, s) : int(proj.patterns[in].drums[d][s]); };
+	if (songMode ? proj.heard(slot, T_DRUMS) : proj.audible(T_DRUMS))
+		for (int d = 0; d < DRUMS; d++) {
+			const int v = hit(pattern, slot, d, step), times = hitTimes(v), when = hitWhen(v);
+			if (!v) continue;
+			for (int k = 0; k < times; k++) {
+				uint32_t at = stepLen / times * k;
+				if (when == LATE) at += shift;
+				else if (when == EARLY && k) at -= shift;
+				else if (when == EARLY && ahead >> d & 1) continue; // it has been
+				due[dues++] = {at, uint8_t(d), uint8_t(hitLevel(v)), k > 0, 0};
+			}
+		}
+	ahead = 0;
+	int in = pattern, sl = slot, s = step + 1;
+	if (s >= proj.patterns[in].steps()) {
+		s = 0;
+		if (songMode) {
+			if (++sl >= proj.slots()) { sl = 0; if (!loopSong) s = -1; }
+			in = proj.slot(sl);
+		}
+	}
+	if (!songMode && queued < proj.patternCount && s % proj.barSteps() == 0 && queued != pattern) { in = queued; s = 0; }
+	if (s >= 0 && (songMode ? proj.heard(sl, T_DRUMS) : proj.audible(T_DRUMS)))
+		for (int d = 0; d < DRUMS; d++) {
+			const int v = hit(in, sl, d, s);
+			if (v && hitWhen(v) == EARLY) due[dues++] = {stepLen - shift, uint8_t(d), uint8_t(hitLevel(v)), 0, 1};
+		}
+	nextDue = 0;
+}
+void Engine::playDue() {
+	int left = 0;
+	nextDue = ~0u;
+	for (int i = 0; i < dues; i++) {
+		const Due h = due[i];
+		if (h.at > clock) {
+			due[left++] = h;
+			if (h.at < nextDue) nextDue = h.at;
+			continue;
+		}
+		hitDrum(h.drum, h.level, h.again);
+		if (h.ahead) ahead |= 1u << h.drum;
+	}
+	dues = left;
 }
 
 float Engine::fadeNow() const { // the volume of the song at this moment
@@ -435,7 +493,12 @@ void Engine::moveFilters() {
 	const bool rolling = state != Play::Stopped && pattern < proj.patternCount && !lead;
 	const Pattern& p = proj.patterns[rolling ? pattern : 0];
 	const float along = clock < stepLen ? float(clock) / stepLen : 1;
+	const float stepTime = SR * 15 / proj.bpm;
+	turn = rolling ? origin + step + along : turn + 32 / stepTime;
+	pumpAge += 32;
+	const float back = pumpAge / (stepTime * 3.2f), dip = back < 1 ? pumpHit * (1 - back * back * (3 - 2 * back)) : 0; // up again just before the next beat
 	for (int t = 0; t < TRACKS; t++) {
+		duck[t] = 1 - dip * proj.move[t].pump * 0.095f;
 		TrackFilter& f = filters[t];
 		const Filter& k = proj.filter[t];
 		float want = k.cutoff;
@@ -447,6 +510,9 @@ void Engine::moveFilters() {
 				want = from + (to - from) * along;
 			}
 		}
+		const Motion& m = proj.move[t];
+		if (m.wobble && !m.pitch) want -= m.wobble * 0.45f * (1 - cosf(turn / proj.rateSteps(m.rate) * 6.2832f)); // from the knob down and back
+		if (want < 0) want = 0;
 		if (t && k.bite) want += f.bite * k.bite * 0.75f;
 		f.bite = f.bite < 0.001f ? 0 : f.bite * 0.9905f; // a third of a second
 		if (want > PARAM_MAX) want = PARAM_MAX;
@@ -486,13 +552,19 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 		wantL[t] = v * (c.pan <= PAN_CENTRE ? 1 : (PARAM_MAX - c.pan) / 5.0f);
 		wantR[t] = v * (c.pan >= PAN_CENTRE ? 1 : c.pan / 5.0f);
 	}
+	float bend[TRACKS];
+	for (int t = 0; t < TRACKS; t++) { // up to a semitone each way
+		const Motion& m = proj.move[t];
+		bend[t] = m.wobble && m.pitch ? m.wobble * m.wobble * 0.00058f * sinf(turn / proj.rateSteps(m.rate) * 6.2832f) : 0;
+	}
 	for (auto& v : voices) { // vibrato fades in once a note has settled
 		if (!v.active) continue;
 		v.age++;
 		int depth = proj.synth[v.track].vibrato;
 		float in = (v.age - 10) / 25.0f;
-		if (!depth || in <= 0) { v.inc = v.base; continue; }
-		v.inc = v.base + int32_t(v.base * 0.0035f * depth * (in < 1 ? in : 1) * sinf(v.age * 0.4f)); // about 5.5 Hz
+		v.mod = bend[1 + v.track];
+		if (depth && in > 0) v.mod += 0.0035f * depth * (in < 1 ? in : 1) * sinf(v.age * 0.4f); // about 5.5 Hz
+		v.inc = v.base + int32_t(v.base * v.mod);
 	}
 	const float echoWant = float(SAMPLE_RATE) * 15 / proj.bpm * proj.echoTime, echoKeep = proj.echoFade * 0.085f;
 	bool sending = false;
@@ -506,7 +578,7 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 			if (clock >= stepLen) {
 				clock -= stepLen;
 				nextStep();
-			}
+			} else if (clock >= nextDue) playDue();
 			clock += proj.bpm * 4u;
 		}
 		if (i % 32 == 0) moveFilters();
@@ -538,8 +610,8 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 
 		float l = 0, r = 0, toEcho = 0;
 		for (int t = 0; t < TRACKS; t++) {
-			gainL[t] += (wantL[t] - gainL[t]) * 0.01f; // no zipper noise from the sliders
-			gainR[t] += (wantR[t] - gainR[t]) * 0.01f;
+			gainL[t] += (wantL[t] * duck[t] - gainL[t]) * 0.01f; // no zipper noise from the sliders
+			gainR[t] += (wantR[t] * duck[t] - gainR[t]) * 0.01f;
 			float a = sumL[t] * gainL[t], b = sumR[t] * gainR[t];
 			float m = fabsf(a) > fabsf(b) ? fabsf(a) : fabsf(b);
 			if (m > peak[t]) peak[t] = m;

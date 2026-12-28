@@ -24,6 +24,59 @@ void App::drawFilter() {
 	drawSweep();
 }
 
+// ---------------------------------------------------------------- pump and wobble, in the SOUND tab
+void App::drawMove() {
+	Motion& m = proj.move[track];
+	const bool drums = track == T_DRUMS;
+	bool moved = false;
+	if (!drums) moved |= knob(152, 77, 158, "PUMP", m.pump, pal::coral, 0);
+	else {
+		text(152, 77, "PUMP", pal::grey);
+		text(152, 89, "THE KICK PUMPS THE OTHERS", pal::grey);
+	}
+	moved |= knob(152, 107, 158, "WOBBLE", m.wobble, pal::mint, 0);
+	if (drums) text(152, 145, "MOVES THE FILTER", pal::grey);
+	else {
+		text(152, 145, "MOVES", pal::inkSoft);
+		for (int i = 0; i < 2; i++)
+			if (button(192 + i * 60, 139, 57, 19, m.pitch == i ? pal::lemon : pal::paper, i ? "PITCH" : "FILTER", -1, m.pitch == i ? Selected : Normal) && m.pitch != i) { m.pitch = uint8_t(i); moved = true; }
+	}
+	text(10, 148, "SPEED", pal::inkSoft);
+	const int turn = button(44, 143, 18, 19, pal::lemon, "<", -1, m.rate + 1 < RATES ? Normal : Dim) ? 1 : button(121, 143, 18, 19, pal::lemon, ">", -1, m.rate ? Normal : Dim) ? -1 : 0;
+	blob(65, 143, 53, 18, 3, pal::mist);
+	textC(92, 148, RATE_NAME[m.rate], pal::ink);
+	if (turn && m.rate + turn >= 0 && m.rate + turn < RATES) { m.rate = uint8_t(m.rate + turn); moved = true; }
+	if (moved) editedHead();
+
+	// What it does over this bar: the height is the volume, the dots are the kicks and the line is the wobble.
+	const int n = bar(), from = step / n * n, h = LANE_H, y0 = LANE_Y, cols = 75;
+	blob(LANE_X - 2, y0 - 1, LANE_W + 3, h + 2, 2, pal::ink);
+	const uint8_t* kick = pat().drums[KICK];
+	const int all = pat().steps();
+	const float every = float(proj.rateSteps(m.rate));
+	for (int i = 0; i < cols; i++) {
+		const float at = float(i) * n / cols;
+		float dip = 0;
+		for (int back = 0; back < 5; back++) { // the last kick at or before this moment
+			const int s = (from + int(at) - back + all) % all;
+			if (!kick[s] || proj.drum[KICK].mute || !proj.audible(T_DRUMS)) continue;
+			const float t = (at - int(at) + back) / 3.2f;
+			if (t < 1) dip = (1 - t * t * (3 - 2 * t)) * (hitLevel(kick[s]) == LEVEL_LOUD ? 1 : hitLevel(kick[s]) == LEVEL_MID ? 0.85f : 0.6f);
+			break;
+		}
+		const int high = 3 + int((h - 14) * (1 - dip * m.pump * 0.095f));
+		gfx::rectV(LANE_X + i * 4, y0 + h - 1 - high, 3, high, drums ? pal::inkSoft : TRACK_COLOR[track], pal::violet);
+		const float wave = cosf((from + at) / every * 6.2832f), bend = m.pitch && !drums ? sinf((from + at) / every * 6.2832f) : wave - 1;
+		if (m.wobble) gfx::rect(LANE_X + i * 4, y0 + (m.pitch && !drums ? h / 2 : 5) - int(bend * m.wobble * (m.pitch && !drums ? 1.6f : 1.55f)), 3, 2, pal::white);
+	}
+	for (int s = 0; s < n; s++) if (kick[from + s]) blob(LANE_X + s * LANE_W / n, y0 + 1, 5, 5, 1, pal::coral);
+	if (now.state != Play::Stopped && now.pattern == view && !now.lead && now.step / n == step / n) gfx::rect(LANE_X + now.step % n * LANE_W / n, y0, 2, h, pal::coral);
+	if (!m.pump && !m.wobble) {
+		blob(62, y0 + 14, 196, 17, 3, pal::lemon);
+		textC(160, y0 + 19, drums ? "RAISE WOBBLE TO MOVE THEM" : "RAISE PUMP OR WOBBLE TO MOVE IT", pal::ink);
+	}
+}
+
 void App::sweepShape(int kind) {
 	editPattern();
 	uint8_t* w = pat().sweep[track];

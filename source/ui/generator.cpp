@@ -154,7 +154,7 @@ void App::drawGenerator() {
 		if (now.state == Play::Playing && now.pattern == view && now.step < steps) gfx::rect(px(now.step), 133, px(now.step + 1) - px(now.step), 64, pal::lilac);
 		for (int d = 0; d < DRUMS; d++)
 			for (int s = 0; s < steps; s++)
-				if (const int l = pat().drums[d][s]) {
+				if (const int l = hitLevel(pat().drums[d][s])) {
 					const int w = px(s + 1) - px(s) - 1;
 					gfx::rect(px(s), 135 + drumLine(d) * 5, w > 1 ? w : 1, 4, l == LEVEL_SOFT ? pal::violet : l == LEVEL_MID ? pal::inkSoft : pal::coral);
 				}

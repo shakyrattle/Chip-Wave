@@ -44,5 +44,6 @@ bool button(int x, int y, int w, int h, Color fill, const char* label, int iconI
 bool holdButton(int x, int y, int w, int h, Color fill, const char* label); // auto-repeats
 bool slider(int x, int y, int w, int value, int max, Color fill, int* out, int def); // double tap returns to `def`
 bool fader(int x, int y, int w, int h, int value, int max, Color fill, float level, int* out, int def); // vertical, with a level meter
+bool scrollbar(int x, int y, int w, int h, int& pos, int total, int shown); // `shown` of `total` rows fit; drag it, or tap where to go
 void focusRing(float x, float y, float w, float h);
 }
