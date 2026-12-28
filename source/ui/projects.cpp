@@ -112,7 +112,7 @@ void App::renamePick() {
 }
 void App::listenPick() {
 	if (listening) { hushPick(); return; }
-	if (!audio::ok()) { toast("NO SOUND: SEE THE LAST HELP PAGE", pal::peach); return; }
+	if (!audio::ok()) { toast("NO SOUND: SEE HELP, THEN FIX IT", pal::peach); return; }
 	audioStop();
 	audio::publishAll(spare);
 	audio::send({Command::PlaySong, 0, 1});

@@ -33,7 +33,7 @@ enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments,
 enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift, LessonUnsaved, DeleteSound };
 enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Pick, RenamePick, ArtistPick, Relist, Lesson, Rescue, Restart, SaveSound, Quit };
 // The guided first song, one step after the other.
-enum class Lesson { Off, Kick, Play, Snare, Hats, ChordTab, Chords, LeadTab, Melody, Finale };
+enum class Lesson { Off, Kick, Play, Snare, Hats, Hold, Roll, ChordTab, Chords, LeadTab, Melody, Patterns, Copy, DrumTab, Gen, Style, Keep, SongTab, Pick, Parts, PlaySong, Finale };
 struct Box { int x, y, w, h; };
 enum class Stamp { Note, Major, Minor, Seventh, Count };
 
@@ -41,6 +41,7 @@ struct Settings {
 	int theme = 0, sounds = 1, preview = 1, follow = 1, tips = 1;
 	char artist[NAME_LEN + 1] = ""; // signs new projects
 	bool asked = false;             // Blip has asked for it
+	uint16_t learned[12] = {};      // the help pages that were read, a bit each, by topic
 	int updates = 1, lookedOn = 0;  // look for new versions daily; the day of the last look
 	char news[update::VERSION_LEN + 1] = ""; // a newer version that was found
 };
@@ -199,8 +200,10 @@ private:
 	void startLesson(); // asks first if there is unsaved work (menu.cpp)
 	void beginLesson();
 	void endLesson();
+	void skipLesson();
 	void lessonGo(Lesson l);
-	int lessonSpots(Box (&spot)[4]);
+	bool lessonPage() const { return lesson == Lesson::Copy || lesson == Lesson::Style || lesson == Lesson::Keep; } // steps on an overlay page
+	int lessonSpots(Box (&spot)[8]);
 	Box lessonLight();
 	bool lessonDone();
 	void lessonInput(Input& i);
@@ -221,6 +224,14 @@ private:
 	void rescueKeys(uint32_t down);
 	void drawRescueTop();
 	void drawRescueBottom();
+	// --- help.cpp: a book about everything, read on the top screen and turned on the touch screen
+	void openHelp();
+	void helpKeys(uint32_t down, int dx, int dy);
+	void helpOpen(int topic, int entry);
+	void helpTurn(int by);  // the next or the previous page, across topics
+	void helpShow();        // closes the book at the place it was talking about
+	void drawHelp();
+	void drawHelpTop();
 	// --- menu.cpp: overlay pages
 	void menuKeys(uint32_t down, uint32_t repeat);
 	void drawMenu();
@@ -286,6 +297,7 @@ private:
 	void flush();         // sends edits to the audio thread
 	void setDrum(int d, int s, int hit);
 	void openHit();       // rolls and timing for the step under the cursor
+	Box hitBox() const;   // where its pop-up is
 	void drawHit();
 	void setHit(int times, int when);
 	bool hitKeys(uint32_t down, int dx, int dy);
@@ -409,7 +421,8 @@ private:
 	float menuAnim = 0;
 	Page page = Page::Main, askFrom = Page::Main;
 	Ask asking = Ask::NewUnsaved;
-	int focus = 0, scroll = 0, helpPage = 0;
+	int focus = 0, scroll = 0;
+	int helpTopic = -1, helpEntry = 0, helpTime = 0; // -1 = the list of topics
 	bool activate = false;
 	bool fromMenu = false;    // this page was opened from the project menu, so BACK returns there
 	storage::Entry files[storage::LIST_MAX];

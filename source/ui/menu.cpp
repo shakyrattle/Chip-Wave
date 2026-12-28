@@ -5,7 +5,6 @@
 #include <cstring>
 
 using namespace ui;
-static constexpr int HELP_PAGES = 4;
 
 void App::openMenu(Page p) {
 	menuOpen = true;
@@ -31,6 +30,7 @@ void App::closePage() {
 	if (page == Page::Share && picked) { page = Page::Details; focus = 1; return; }
 	if (page == Page::Details) { hushPick(); picked = false; page = Page::Load; showItem(loadIndex); return; }
 	if (page == Page::Transpose) { openMenu(Page::Key); return; }
+	if (page == Page::Help && helpTopic >= 0) { focus = helpTopic; helpTopic = -1; return; }
 	if (page == Page::Key && keyFromGen) { page = Page::Generate; keyFromGen = false; focus = 0; regenerate(); return; }
 	if (page == Page::Generate) closeGenerator(false);
 	if (scene != Scene::Studio || page == Page::Main || page == Page::Patterns || !fromMenu) menuOpen = false;
@@ -139,11 +139,7 @@ void App::menuKeys(uint32_t down, uint32_t rep) {
 		if ((down & key::X) && bank && soundCount) erasing ^= 1;
 		if (dx || dy) focus = (focus + dx + dy * 4 + PRESETS) % PRESETS;
 		break;
-	case Page::Help:
-		if (down & key::A) dx = 1;
-		if (down & key::X) { startLesson(); break; }
-		helpPage = (helpPage + dx + HELP_PAGES) % HELP_PAGES;
-		break;
+	case Page::Help: helpKeys(down, dx, dy); break;
 	case Page::Confirm:
 		if (dx || dy) focus ^= 1;
 		break;
@@ -161,7 +157,9 @@ void App::menuKeys(uint32_t down, uint32_t rep) {
 	}
 }
 
+static bool taught = false; // the lesson's own bar goes there
 static void title(const char* s, Color c) {
+	if (taught) return;
 	card(6, 5, 308, 26, c, pal::violet);
 	textC(160, 11, s, pal::ink, 2);
 }
@@ -471,6 +469,7 @@ void App::drawInstruments() {
 
 void App::drawMenu() {
 	backdrop(320);
+	taught = lesson != Lesson::Off;
 	const bool act = activate, f = keysLast;
 	if (page != Page::Load) activate = false; // one press activates one thing, even if the page changes below
 
@@ -501,7 +500,7 @@ void App::drawMenu() {
 			case 2: todo = Todo::Save; break;
 			case 3: todo = Todo::OpenList; fromMenu = true; break;
 			case 4: page = Page::Share; focus = 0; fromMenu = true; break;
-			case 5: page = Page::Help; fromMenu = true; helpPage = 0; break;
+			case 5: page = Page::Help; fromMenu = true; openHelp(); break;
 			case 7: if (dirty) ask(Ask::TitleUnsaved); else todo = Todo::Title; break;
 			case 6: if (dirty) ask(Ask::NewUnsaved); else todo = Todo::NewProject; break;
 			}
@@ -521,46 +520,7 @@ void App::drawMenu() {
 	case Page::Generate: drawGenerator(); break;
 	case Page::Instruments: activate = act; drawInstruments(); break;
 	case Page::Part: activate = act; drawPart(); break;
-	case Page::Help: {
-		static const char* titles[HELP_PAGES] = {"BUTTONS", "TOUCH", "MAKING A SONG", "TIPS"};
-		title(titles[helpPage], pal::peach);
-		card(6, 38, 308, 162, pal::paper, pal::inkSoft);
-		static const char* const rows[3][9][2] = {
-			{{"START", "PLAY / PAUSE"}, {"B", "STOP AND REWIND"}, {"A", "ADD OR REMOVE A STEP OR NOTE"},
-			 {"A+D-PAD", "SHAPE THE NOTE YOU HOLD"}, {"D-PAD", "MOVE THE CURSOR"}, {"L R", "CHANGE TRACK"},
-			 {"X  Y", "NEXT PATTERN, METRONOME"}, {"CIRCLE", "SCROLL NOTES, TEMPO"}, {"SELECT", "PROJECT MENU"}},
-			{{"DRUMS", "TAP, DRAG TO PAINT, HOLD FOR ROLLS"}, {"NOTES", "TAP EMPTY SPACE TO ADD"}, {"", "DRAG SIDEWAYS TO STRETCH"},
-			 {"", "TAP A NOTE TO REMOVE IT, DRAG TO MOVE"}, {"JAM", "PLAY LIVE, AND RECORD WITH REC"}, {"KEYS", "TAP TO HEAR, DRAG TO SCROLL"},
-			 {"NOTE", "SWITCHES TO WHOLE CHORDS"}, {"KEY", "NOTES THAT FIT, AND TRANSPOSE"}, {"GEN", "WRITES CHORDS OR BEATS FOR YOU"}},
-			{{"BARS", "+ BAR MAKES A PATTERN LONGER"}, {"TEMPO", "TAP IT FOR SWING, 3/4, METRONOME"}, {"PATTERN", "> THEN + ADDS A NEW ONE"},
-			 {"TRACKS", "+ ADDS UP TO 8 INSTRUMENTS"}, {"SONG", "TAP + TO LINE UP PATTERNS"}, {"", "HOLD A PART TO DRAG IT AROUND"},
-			 {"LOOP", "SWITCH TO SONG TO HEAR IT ALL"}, {"SHARE", "SEND IT, OR EXPORT WAV AND MIDI"}, {"SLIDERS", "DOUBLE TAP TO RESET ONE"}},
-		};
-		static const char* tips[] = {
-			"A PATTERN CHOSEN WHILE PLAYING DROPS IN", "ON THE NEXT BAR.", "",
-			"PROJECTS ARE SAVED ON THE SD CARD IN", "/3DS/CHIPWAVE", "",
-			"NO SOUND? DUMP THE DSP FIRMWARE ONCE:", "PRESS L + DOWN + SELECT FOR ROSALINA,", "THEN MISCELLANEOUS > DUMP DSP FIRMWARE.",
-		};
-		if (helpPage == 3) {
-			for (int i = 0; i < 9; i++) text(18, 47 + i * 16, tips[i], i > 5 && !audio::ok() ? pal::coral : pal::ink);
-		} else {
-			static const Color badge[] = {pal::lemon, pal::mint, pal::aqua};
-			for (int i = 0; i < 9; i++) {
-				int y = 45 + i * 17;
-				if (rows[helpPage][i][0][0]) {
-					blob(13, y - 1, 52, 14, 3, pal::ink);
-					blob(14, y, 50, 12, 2, badge[helpPage]);
-					textC(39, y + 3, rows[helpPage][i][0], pal::ink);
-				}
-				text(74, y + 3, rows[helpPage][i][1], pal::ink);
-			}
-		}
-		if (button(6, 208, 60, 25, pal::aqua, "<")) helpPage = (helpPage + HELP_PAGES - 1) % HELP_PAGES;
-		if (button(254, 208, 60, 25, pal::aqua, ">")) helpPage = (helpPage + 1) % HELP_PAGES;
-		if (button(72, 208, 60, 25, pal::paper, "BACK")) closePage();
-		if (button(138, 208, 110, 25, pal::lemon, "X: FIRST SONG")) startLesson();
-		break;
-	}
+	case Page::Help: drawHelp(); break;
 	case Page::Confirm: {
 		static const char* const lines[][3] = {
 			{"START A NEW PROJECT?", "YOUR UNSAVED CHANGES WILL BE LOST.", "NEW PROJECT"},

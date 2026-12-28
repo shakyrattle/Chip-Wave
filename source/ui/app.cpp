@@ -26,7 +26,7 @@ bool App::typeName(char (&name)[NAME_LEN + 1], const char* hint, bool optional) 
 
 void App::start() {
 	cardOk = storage::ready();
-	char text[192];
+	char text[320];
 	Settings s;
 	if (storage::readSettings(text, sizeof text) &&
 	    sscanf(text, "1 %d %d %d %d %d", &s.theme, &s.sounds, &s.preview, &s.follow, &s.tips) == 5 &&
@@ -39,6 +39,10 @@ void App::start() {
 		const char* u = strstr(text, "\nupdates "); // from 0.10 on
 		if (u && sscanf(u, "\nupdates %d %d %11s", &settings.updates, &settings.lookedOn, settings.news) < 2) settings.updates = 1;
 		if (update::compare(settings.news, CHIPWAVE_VERSION) <= 0) settings.news[0] = 0;
+		if (const char* h = strstr(text, "\nlearned ")) { // from 0.19 on
+			h += 9;
+			for (auto& bits : settings.learned) { char* end; bits = uint16_t(strtoul(h, &end, 16)); if (end == h) break; h = end; }
+		}
 		const char* v = strstr(text, "\nversion ");
 		justUpdated = !v || strcspn(v + 9, "\n") != strlen(CHIPWAVE_VERSION) || strncmp(v + 9, CHIPWAVE_VERSION, strlen(CHIPWAVE_VERSION));
 	}
@@ -51,9 +55,12 @@ void App::start() {
 }
 
 bool App::writeSettings() {
-	char b[192];
-	snprintf(b, sizeof b, "1 %d %d %d %d %d\nartist %s\nupdates %d %d %s\nversion %s\n", settings.theme, settings.sounds, settings.preview, settings.follow, settings.tips,
+	char b[320];
+	int n = snprintf(b, sizeof b, "1 %d %d %d %d %d\nartist %s\nupdates %d %d %s\nversion %s\n", settings.theme, settings.sounds, settings.preview, settings.follow, settings.tips,
 		settings.artist, settings.updates, settings.lookedOn, settings.news, CHIPWAVE_VERSION);
+	n += snprintf(b + n, sizeof b - n, "learned");
+	for (int bits : settings.learned) n += snprintf(b + n, sizeof b - n, " %x", bits);
+	snprintf(b + n, sizeof b - n, "\n");
 	return storage::writeSettings(b);
 }
 
@@ -487,7 +494,7 @@ void App::setBpm(int bpm) {
 	editedHead();
 }
 void App::playPause() {
-	if (!audio::ok()) { toast("NO SOUND: SEE THE LAST HELP PAGE", pal::peach); return; }
+	if (!audio::ok()) { toast("NO SOUND: SEE HELP, THEN FIX IT", pal::peach); return; }
 	flush();
 	if (now.state != Play::Stopped) audio::send({Command::TogglePause});
 	else if (songMode) audio::send({Command::PlaySong, uint8_t(tab == Tab::Song && songCursor < proj.slots() ? songCursor : 0), 1});
@@ -548,7 +555,7 @@ void App::update(const Input& real) {
 		if (intro > 1) intro = 1;
 	}
 	activate = false;
-	if (lesson != Lesson::Off && !menuOpen) lessonInput(in);
+	if (lesson != Lesson::Off) lessonInput(in);
 	ui::frame(in);
 	if (in.touching && !touching) touchId++;
 	touching = in.touching;
@@ -611,6 +618,7 @@ void App::update(const Input& real) {
 void App::drawTop() {
 	if (menuOpen && page == Page::Export) { drawExportTop(); return; }
 	if (menuOpen && (page == Page::Load || page == Page::Details || (picked && (page == Page::Share || page == Page::Confirm)))) { drawShelfTop(); return; }
+	if (menuOpen && page == Page::Help) { drawHelpTop(); return; }
 	switch (scene) {
 	case Scene::Studio: drawMonitor(); break;
 	case Scene::Player: drawPlayerTop(); break;
@@ -640,7 +648,7 @@ void App::drawBottom() {
 			if (lesson == Lesson::Finale) ui::enable(false); // only the card answers
 			drawStudio();
 			ui::enable(!menuOpen && intro >= 1);
-			if (lesson != Lesson::Off) drawLesson();
+			if (lesson != Lesson::Off && !menuOpen) drawLesson();
 			break;
 		}
 	}
@@ -648,6 +656,8 @@ void App::drawBottom() {
 		gfx::offset(0, (1 - menuAnim) * 240);
 		ui::enable(menuOpen);
 		drawMenu();
+		if (lesson != Lesson::Off) drawLessonBar();
+		if (lesson != Lesson::Off && menuOpen) drawLesson();
 	}
 	if (toastTime) {
 		// Lands on title areas, so it never hides a button you might want next.

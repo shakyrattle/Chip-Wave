@@ -157,7 +157,7 @@ void App::drawOverview(int x, int y, int w, int h) {
 
 const char* App::hint(char* b, int size) {
 	if (toastTime) return toastMsg;
-	if (!audio::ok()) return "SOUND CAN'T START. THE LAST HELP PAGE SHOWS HOW.";
+	if (!audio::ok()) return "SOUND CAN'T START. SEE HELP, THEN FIX IT.";
 	if (menuOpen) switch (page) {
 		case Page::Main: return cardOk ? "SAVE OFTEN, SLEEP WELL!" : "NO SD CARD. MUSIC LASTS UNTIL YOU QUIT.";
 		case Page::Load:
@@ -170,7 +170,7 @@ const char* App::hint(char* b, int size) {
 		case Page::Key: return proj.scale ? "EVERY NOTE IN THE KEY WILL SOUND RIGHT!" : "NO KEY: USE ANY NOTE YOU LIKE.";
 		case Page::Part: return "FILLS LEAD IN, FADES EASE OUT. LAYER IT UP!";
 		case Page::Instruments: return erasing ? "BE SURE! THIS ONE HAS NO UNDO." : bank ? "YOUR SOUNDS, READY FOR EVERY SONG!" : adding ? "PICK A NEW FRIEND FOR THE BAND!" : "SAME NOTES, NEW SOUND. TRY A FEW!";
-		case Page::Help: return ticks / 300 % 2 ? "TAP THE ARROWS TO TURN THE PAGE." : "NEW HERE? LET'S MAKE A SONG TOGETHER!";
+		case Page::Help: break; // it has the top screen to itself
 		case Page::Confirm: return "NO RUSH, TAKE A SECOND TO DECIDE.";
 		case Page::Patterns: return "COPY A PATTERN TO MAKE A VARIATION OF IT.";
 	}

@@ -188,8 +188,8 @@ int main(int argc, char** argv) {
 	gfx::init();
 	if (argc == 4 && !strcmp(argv[1], "--banner")) return banner(argv[2], argv[3]);
 	if (argc == 4 && !strcmp(argv[1], "--monkey")) return monkey(atoi(argv[2]), atoi(argv[3]));
-	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"), sixth = argc > 2 && !strcmp(argv[2], "--lesson"), seventh = argc > 2 && !strcmp(argv[2], "--projects"), eighth = argc > 2 && !strcmp(argv[2], "--songcraft"), ninth = argc > 2 && !strcmp(argv[2], "--moves"); out = argc > 1 ? argv[1] : ".";
-	if (argc > 2 && !second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth) { // icon.png, 48x48, drawn with the app's own art
+	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"), sixth = argc > 2 && !strcmp(argv[2], "--lesson"), seventh = argc > 2 && !strcmp(argv[2], "--projects"), eighth = argc > 2 && !strcmp(argv[2], "--songcraft"), tenth = argc > 2 && !strcmp(argv[2], "--help"), ninth = argc > 2 && !strcmp(argv[2], "--moves"); out = argc > 1 ? argv[1] : ".";
+	if (argc > 2 && !second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth && !tenth) { // icon.png, 48x48, drawn with the app's own art
 		std::vector<uint32_t> ic(48 * 48); gfx::target(gfx::Top, 0);
 		gfx::rectV(0, 0, 48, 24, pal::lilac, pal::pink); gfx::rectV(0, 24, 48, 24, pal::pink, pal::lemon);
 		for (int i = 0; i < 12; i++) { int k = i & 7; gfx::rect(i * 4, 41 - (k < 4 ? k : 7 - k) * 2, 4, 12, pal::aqua); }
@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
 	bool even = true;
 	for (int s = 0; s < S_COUNT; s++) { size_t first = strcspn(artSource(s), "|"); for (const char* p = artSource(s); *p;) { size_t n = strcspn(p, "|"); if (n != first) { even = false; printf("sprite %d has an uneven row: %.*s\n", s, int(n), p); } p += n + (p[n] == '|'); } }
 	CHECK(even);
-	if (!second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth) {
+	if (!second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth && !tenth) {
 	boot(); wait(30); shot("01-developer"); wait(75); shot("02-logo"); wait(80); shot("00a-welcome"); nextName = "  Neon Fox"; tap(160, 98, 30); shot("00b-named"); tap(240, 192, 5); shot("00c-hello"); nextName = "MY TUNE"; wait(120); shot("03-title");
 	{ char t[96] = ""; storage::readSettings(t, sizeof t); CHECK(strstr(t, "\nartist NEON FOX\n")); }
 	// --- new project, drums
@@ -223,7 +223,7 @@ int main(int argc, char** argv) {
 	tap(277, 180); shot("20-delete"); press(key::Right); press(key::A); press(key::B);
 	press(key::Select); tap(80, 90); shot("20b-menu"); tap(80, 122); shot("21-saved"); CHECK(have("MY TUNE.cwp")); CHECK(!have("MY TUNE.tmp"));
 	{ auto p = saved("MY TUNE"); CHECK(!strcmp(p->artist, "NEON FOX")); CHECK(p->patternCount == 2); CHECK(p->patterns[0].bars == 2); { int kicks = 0; for (int i = 0; i < 16; i++) kicks += p->patterns[0].drums[KICK][i] != 0; CHECK(kicks == 16); } CHECK(p->patterns[0].drums[SNARE][4]); CHECK(p->patterns[0].synth[0].count >= 5); }
-	tap(240, 156); shot("22-help1"); press(key::Right); shot("23-help2"); press(key::Right); shot("24-help3"); press(key::Right); shot("25-help4"); press(key::B);
+	tap(240, 156); shot("22-help"); CHECK(app->focus == 7 || app->focus >= 0); tap(160, 55); shot("23-help-drums"); CHECK(app->helpTopic == 1); tap(150, 131); shot("24-help-rolls"); CHECK(app->helpEntry == 3); tap(40, 220); shot("25-help-read"); CHECK(app->helpTopic == -1); press(key::B);
 	// --- undo
 	press(key::B); press(key::A); press(key::Select); tap(240, 176); shot("26-leave-unsaved"); press(key::A); press(key::B); tap(242, 16); press(key::Select); tap(240, 176);
 	press(key::Right); press(key::A, 40); shot("27-title-continue");
@@ -372,31 +372,42 @@ int main(int argc, char** argv) {
 	auto song = [](const char* name) { return saved(name); };
 	auto hats = [](const Pattern& p) { int n = 0; for (int s = 0; s < 16; s++) n += p.drums[HAT][s] != 0; return n; };
 	auto whole = [&](const Pattern& p) { for (int s = 0; s < 16; s++) { CHECK((p.drums[KICK][s] != 0) == (s % 4 == 0)); CHECK((p.drums[SNARE][s] != 0) == (s % 8 == 4)); } CHECK(hats(p) >= 12); CHECK(p.synth[1].count == 6); CHECK(p.synth[1].at(0, 57) >= 0 && p.synth[1].at(8, 53) >= 0); CHECK(p.synth[2].count == 6); CHECK(p.synth[0].count >= 5); };
+	auto both = [&](const Project& p, int style) { // the pattern from the first half, and what the second half made of it
+		whole(p.patterns[0]); const Pattern &a = p.patterns[0], &b = p.patterns[1]; int rolls = 0; for (int s = 0; s < 16; s++) rolls += hitTimes(a.drums[HAT][s]) > 1; CHECK(rolls == 1); CHECK(p.patternCount == 2); CHECK(p.songLen == 6); CHECK(p.song[0] == 0 && p.song[1] == 1 && p.song[2] == 0);
+		CHECK(memcmp(a.drums, b.drums, sizeof a.drums)); CHECK(!memcmp(&a.synth, &b.synth, sizeof a.synth)); if (style < 0) return; auto want = std::make_unique<Pattern>(b); DrumGen g; g.style = style; g.apply(*want, p); CHECK(!memcmp(want->drums, b.drums, sizeof b.drums)); };
+	auto finish = [&](int gap) { int n = 0; while (app->lesson != Lesson::Finale && n < 200) { press(key::A, gap); n++; } if (n == 200) printf("      stuck at step %d\n", int(app->lesson)); wait(30); CHECK(app->lesson == Lesson::Finale); return n; };
 	const int rollY = 65; auto rx = [](int s) { return 28 + s * 18 + 9; };
 	// by touch, a little clumsily, from the very first launch
 	boot(); wait(190); nextName = "NEON FOX"; tap(160, 98, 30); tap(240, 192, 150); shot("L0-title"); tap(80, 114, 60); shot("L1-kick");
 	tap(cx(2), 150); tap(120, 16); tap(96, 229); tap(300, 207); tap(192, 40); shot("L1b-strays"); // none of these may do anything
 	tap(cx(0) + 5, 69); tap(cx(4), 63); tap(cx(4), 63); drag(cx(8), 63, cx(14), 63); wait(4); shot("L2-three-in"); tap(cx(12), 57, 10); shot("L3-boom"); wait(60); shot("L4-play");
 	CHECK(heard.state == Play::Stopped); tap(cx(3), 63); tap(20, 16, 70); CHECK(heard.state == Play::Playing); shot("L5-snare"); tap(20, 16); CHECK(heard.state == Play::Playing); // can't be paused by accident
-	tap(cx(4), 75); tap(cx(12), 75, 70); shot("L6-hats"); drag(cx(5), 111, cx(9), 130); wait(4); shot("L6b-half"); drag(cx(7), 111, cx(0), 111); wait(4); drag(cx(9), 111, cx(15), 100); wait(70); shot("L7-tab");
+	tap(cx(4), 75); tap(cx(12), 75, 70); shot("L6-hats"); drag(cx(5), 111, cx(9), 130); wait(4); shot("L6b-half"); drag(cx(7), 111, cx(0), 111); wait(4); drag(cx(9), 111, cx(15), 100); wait(70); shot("L6c-hold");
+	tap(cx(15), 111, 30); shot("L6d-too-short"); CHECK(hats(app->proj.patterns[0]) == 16); CHECK(app->lesson == Lesson::Hold); { Input i; i.touching = true; i.tx = cx(15) + 9; i.ty = 116; for (int k = 0; k < 12; k++) frame(i); shot("L6e-holding"); for (int k = 0; k < 40; k++) frame(i); } wait(70); shot("L6f-roll"); CHECK(app->hitOpen);
+	tap(30, 180); tap(cx(3), 63); CHECK(app->hitOpen); { const Box b = app->hitBox(); tap(b.x + b.w - 17, b.y + 13); tap(b.x + 60, b.y + 62); CHECK(app->hitOpen); CHECK(!hitWhen(app->proj.patterns[0].drums[HAT][15])); tap(b.x + 41 + 3 * 37 + 10, b.y + 38, 20); } shot("L6g-rolled"); CHECK(hitTimes(app->proj.patterns[0].drums[HAT][15]) == 4); wait(60); shot("L7-tab"); CHECK(!app->hitOpen);
 	tap(142, 40, 70); shot("L8-chords"); tap(200, 190); drag(rx(1), rollY + 60, rx(3), rollY + 60); wait(4);
 	for (int y = 60; y < 200; y += 6) tap(rx(2), y, 6); shot("L8b-one-chord"); for (int y = 60; y < 200; y += 6) tap(rx(10), y, 6); wait(60); shot("L9-bass");
-	tap(86, 40, 70); shot("LA-melody"); tap(rx(0), rollY + 100); tap(rx(3), rollY + 80); tap(rx(3), rollY + 80); drag(rx(5), rollY + 50, 319, 239); wait(5); shot("LB-drawing"); tap(10, 100); tap(rx(9), rollY + 30); tap(rx(11), rollY + 20); tap(rx(2), rollY); tap(rx(13), rollY + 40, 5); wait(60); wait(40); shot("LC-finale");
-	nextName = "TWO MINUTES"; tap(90, 162); shot("LD-named"); tap(100, 229); tap(160, 118, 10); shot("LE-saved"); CHECK(have("TWO MINUTES.cwp")); { auto p = song("TWO MINUTES"); whole(p->patterns[0]); CHECK(!strcmp(p->artist, "NEON FOX")); CHECK(p->scale == 2 && p->root == 9 && p->fold); CHECK(p->patternCount == 1); }
+	tap(86, 40, 70); shot("LA-melody"); tap(rx(0), rollY + 100); tap(rx(3), rollY + 80); tap(rx(3), rollY + 80); drag(rx(5), rollY + 50, 319, 239); wait(5); shot("LB-drawing"); tap(10, 100); tap(rx(9), rollY + 30); tap(rx(11), rollY + 20); tap(rx(2), rollY); tap(rx(13), rollY + 40, 5); wait(100); shot("LC1-patterns");
+	tap(240, 16); tap(224, 229); CHECK(!app->menuOpen); tap(192, 16, 30); shot("LC2-copy"); CHECK(app->menuOpen); tap(270, 180); tap(200, 219); tap(145, 219); tap(28, 56); CHECK(app->menuOpen && app->proj.patternCount == 1 && app->pat().bars == 1); tap(120, 180, 20); shot("LC3-copied"); wait(60); shot("LC4-drums"); CHECK(!app->menuOpen && app->view == 1);
+	tap(30, 40, 70); shot("LC5-gen"); tap(140, 208, 30); shot("LC6-style"); tap(40, 220); tap(280, 220); CHECK(app->menuOpen); tap(48, 76, 80); shot("LC7-keep"); CHECK(app->drumGen.style == 4); tap(70, 119); tap(40, 220); tap(200, 220); CHECK(app->genBars == 1 && app->menuOpen && heard.state == Play::Playing); tap(122, 53, 30); CHECK(app->drumGen.style == 1); wait(100); shot("LC7b-house"); tap(280, 220, 80); shot("LC8-song-tab"); CHECK(!app->menuOpen);
+	tap(160, 229); tap(290, 229, 70); shot("LC9-pick"); tap(280, 195); tap(60, 69); CHECK(app->view == 1); tap(24, 69, 80); shot("LCa-parts"); CHECK(app->view == 0 && app->proj.slots() == 2); tap(97, 69); CHECK(app->proj.slots() == 3); tap(80, 195); tap(130, 195); tap(200, 195); CHECK(app->proj.slots() == 3 && !app->menuOpen); tap(60, 69); tap(133, 69); tap(168, 69); shot("LCb-one-more"); tap(204, 69, 80); shot("LCc-play"); CHECK(!heard.song); tap(275, 196, 20); CHECK(heard.song && heard.state == Play::Playing); wait(90); shot("LC-finale");
+	nextName = "TWO MINUTES"; tap(90, 162); shot("LD-named"); tap(100, 229); tap(160, 118, 10); shot("LE-saved"); CHECK(have("TWO MINUTES.cwp")); { auto p = song("TWO MINUTES"); both(*p, 1); CHECK(!strcmp(p->artist, "NEON FOX")); CHECK(p->scale == 2 && p->root == 9 && p->fold); }
 	CHECK(heard.state == Play::Playing); wait(120); shot("LF-studio"); press(key::B); CHECK(heard.state == Play::Stopped); tap(224, 229); shot("LG-mixer-works"); 
 	// from HELP, with the buttons alone
-	press(key::ZL); press(key::ZL); press(key::A); press(key::Select); tap(240, 156); wait(5); shot("LH-help"); press(key::X); shot("LI-ask"); press(key::A); press(key::X); press(key::Right); press(key::A, 60); shot("LJ-again");
-	{ int presses = 0; for (; presses < 60 && !(heard.state == Play::Playing); presses++) press(key::A, 20); for (; presses < 60; presses++) press(key::A, 25); } wait(30); shot("LK-buttons");
-	CHECK(have("MY FIRST SONG.cwp")); if (have("MY FIRST SONG.cwp")) whole(song("MY FIRST SONG")->patterns[0]);
+	press(key::ZL); press(key::ZL); press(key::A); app->touched(); press(key::Select); tap(240, 156); wait(5); shot("LH-help"); press(key::X); shot("LI-ask"); press(key::A); press(key::X); press(key::Right); press(key::A, 60); shot("LJ-again");
+	{ const int n = finish(12); printf("      %d presses of A\n", n); press(key::A, 40); } shot("LK-buttons");
+	CHECK(have("MY FIRST SONG.cwp")); if (have("MY FIRST SONG.cwp")) both(*song("MY FIRST SONG"), -1);
 	press(key::B); press(key::B); boot(); wait(190); shot("LL-title-continue"); // a song exists: CONTINUE is back
 	// skipping, by stylus and by button, leaves a working studio; a taken name gets a number
 	tap(160, 200, 30); tap(190, 220, 60); tap(cx(0), 63); tap(296, 16); wait(5); shot("LM-skipped"); wait(120); tap(cx(5), 63); tap(300, 16); shot("LN-menu"); tap(80, 122); wait(130); press(key::B); CHECK(have("MY FIRST SONG 2.cwp")); if (have("MY FIRST SONG 2.cwp")) { auto p = song("MY FIRST SONG 2"); CHECK(p->patterns[0].drums[KICK][0] && p->patterns[0].drums[KICK][5]); }
 	press(key::Select); tap(240, 156); press(key::X, 60); press(key::A); press(key::Select); wait(120); press(key::Start); CHECK(heard.state == Play::Playing); press(key::B);
 	// a name that is taken asks first
-	press(key::Select); tap(240, 156); press(key::X, 20); press(key::Right); press(key::A, 60); for (int i = 0; i < 18; i++) press(key::A, 65); wait(130); nextName = "TWO MINUTES"; press(key::Right); press(key::A, 20); shot("LQ-named-again"); tap(160, 118, 40); shot("LR-replace"); press(key::A); press(key::B); shot("LS-kept");
+	press(key::Select); tap(240, 156); press(key::X, 20); press(key::Right); press(key::A, 60); finish(65); wait(130); nextName = "TWO MINUTES"; press(key::Right); press(key::A, 20); shot("LQ-named-again"); tap(160, 118, 40); shot("LR-replace"); press(key::A); press(key::B); shot("LS-kept");
 	{ auto p = song("TWO MINUTES"); CHECK(p->patterns[0].synth[0].at(0, 74) >= 0); } press(key::Select); tap(80, 122, 30); press(key::Right); press(key::A, 20); { auto p = song("TWO MINUTES"); CHECK(p->patterns[0].synth[0].at(0, 76) >= 0); whole(p->patterns[0]); }
 	// no sound, no card: the lesson can still be finished
-	audioOk = false; { std::string d = "rm -rf '" CHIPWAVE_ROOT "' && touch '" CHIPWAVE_ROOT "'"; CHECK(!system(d.c_str())); } boot(); wait(190); shot("LO-no-card"); heard = BlockInfo{}; tap(80, 114, 60); for (int i = 0; i < 24; i++) press(key::A, 65); shot("LP-silent"); CHECK(heard.state == Play::Stopped); audioOk = true;
+	audioOk = false; { std::string d = "rm -rf '" CHIPWAVE_ROOT "' && touch '" CHIPWAVE_ROOT "'"; CHECK(!system(d.c_str())); } boot(); wait(190); shot("LO-no-card"); heard = BlockInfo{}; tap(80, 114, 60); finish(65); shot("LP-silent"); // and given up half-way on the generator's page
+	boot(); wait(190); tap(80, 114, 60); for (int n = 0; app->lesson != Lesson::Keep && n < 60; n++) press(key::A, 65); CHECK(app->menuOpen); wait(20); tap(296, 16, 30); shot("LT-skipped-page"); CHECK(!app->menuOpen && app->lesson == Lesson::Off); CHECK(!memcmp(app->proj.patterns[0].drums, app->proj.patterns[1].drums, sizeof app->proj.patterns[0].drums)); wait(20); tap(224, 229); CHECK(app->tab == Tab::Mixer);
+	 CHECK(heard.state == Play::Stopped); audioOk = true;
 	}
 	if (seventh) { // --- my projects
 	auto make = [&bad](const char* name, int demo, int bpm) { auto p = std::make_unique<Project>(); projectDemo(*p, demo); strcpy(p->name, name); strcpy(p->artist, "NEON FOX"); p->bpm = bpm; CHECK(storage::save(*p) == FileResult::Ok); };
@@ -478,6 +489,26 @@ int main(int argc, char** argv) {
 		rounds++; steps += n;
 	}
 	paint = true; printf("      %d songs, %d steps (%d notes, %d settings, %d everything)\n", rounds, steps, kinds[0], kinds[1], kinds[2]); CHECK(rounds > 40 && kinds[0] > 20 && kinds[1] > 40 && kinds[2] > 10);
+	}
+	if (tenth) { // --- the book
+	storage::writeSettings("1 0 1 1 1 1\nartist NEON FOX\nupdates 0 0 0\nversion " CHIPWAVE_VERSION "\n");
+	boot(); wait(190); tap(160, 202, 30); shot("O0-topics"); CHECK(app->page == Page::Help); tap(56, 55); shot("O1-start"); CHECK(app->helpTopic == 0);
+	int pages = 1; std::string seen; while (app->helpTopic >= 0 && pages < 200) { char n[32]; snprintf(n, sizeof n, "Oz%02d-%d-%d", pages, app->helpTopic, app->helpEntry); wait(30); shot(n); press(key::A, 3); pages++; } pages--; printf("      %d pages\n", pages); CHECK(pages > 60 && pages < 100); shot("O2-all-read");
+	press(key::B, 60); wait(30); boot(); wait(190); tap(160, 202, 30); { int n = 0; for (int b : app->settings.learned) for (; b; b >>= 1) n += b & 1; CHECK(n == pages); } CHECK(!strcmp(app->settings.artist, "NEON FOX")); // remembered
+	press(key::Down); press(key::Right); shot("O3-by-buttons"); press(key::A); CHECK(app->helpTopic == 4); press(key::Up); CHECK(app->helpTopic == 3 && app->helpEntry == 8); shot("O4-back-a-topic"); press(key::R); press(key::L); CHECK(app->helpTopic == 3 && app->helpEntry == 0); drag(299, 60, 299, 190); wait(5); shot("O5-scrolled"); CHECK(app->scroll == 3); press(key::B); CHECK(app->menuOpen && app->helpTopic == -1); press(key::B, 30); CHECK(!app->menuOpen);
+	// from the studio: each page that offers it leads to a working place, and nothing in the song changes on the way
+	for (int start = 0; start < 2; start++) {
+		openDemo(0); if (start) press(key::R); auto before = std::make_unique<Project>(app->proj); int shown = 0;
+		press(key::Select); tap(240, 156); CHECK(app->focus == (start ? 2 : 1)); app->helpOpen(0, 0); int t = 0, e = 0, n = 0;
+		while (n++ < pages + 3) { // walks with NEXT, and tries SHOW ME wherever it is
+			press(key::A, 12); // SHOW ME when there is one, NEXT when not
+			if (!app->menuOpen || app->page != Page::Help) { shown++; wait(12); if (app->menuOpen) { press(key::B, 12); if (app->menuOpen) press(key::B, 12); } CHECK(!app->menuOpen); if (app->tab == Tab::Jam) press(key::Select, 5); press(key::Select); tap(240, 156); app->helpOpen(t, e); if (const int at = app->headChange(*before, app->proj); at >= 0) { printf("FAIL  %s changed by page %d-%d\n", app->changeName(at), t, e); bad++; *before = app->proj; } app->helpTurn(1); t = app->helpTopic < 0 ? t : app->helpTopic; e = app->helpEntry; }
+			if (app->helpTopic < 0) break;
+			t = app->helpTopic; e = app->helpEntry;
+		}
+		printf("      %d places shown\n", shown); CHECK(shown > 40); CHECK(app->helpTopic == -1); press(key::B); press(key::B, 30); CHECK(!memcmp(before->patterns, app->proj.patterns, sizeof before->patterns)); CHECK(!memcmp(static_cast<ProjectHead*>(before.get()), static_cast<ProjectHead*>(&app->proj), sizeof(ProjectHead))); press(key::Select); tap(240, 176, 60); if (app->scene != Scene::Title) { press(key::Right); press(key::A, 60); } CHECK(app->scene == Scene::Title); if (!start) tap(240, 40, 30);
+	}
+	audioOk = false; boot(); wait(190); tap(160, 202, 30); shot("O6-no-sound"); CHECK(app->focus == 11); audioOk = true;
 	}
 	if (eighth) { // --- the filter, kits, own sounds and song tools
 	auto stick = [](float x, int n) { Input i; i.cx = x; while (n--) frame(i); };

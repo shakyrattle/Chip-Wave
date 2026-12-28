@@ -31,7 +31,7 @@ static void panel() {
 
 void App::drawStudio() {
 	measure(proj);
-	if (tab != Tab::Edit || track != T_DRUMS || lesson != Lesson::Off) hitOpen = false;
+	if (tab != Tab::Edit || track != T_DRUMS || (lesson != Lesson::Off && lesson != Lesson::Hold && lesson != Lesson::Roll)) hitOpen = false;
 	if (hitOpen) ui::enable(false); // only the pop-up answers
 	if (tab != Tab::Song) songPress = songDrag = -1;
 	drawHeader();
@@ -128,7 +128,7 @@ void App::drawDrums() {
 	for (int s = 0; s < barLen; s += beatLen) gfx::rect(cellX(s), 55, 3, 2, pal::inkSoft);
 
 	auto erase = [&] { // takes away the filled step that was touched
-		if (eraseTick && ticks - eraseTick <= 2) setDrum(paintRow, step, LEVEL_OFF);
+		if (eraseTick && ticks - eraseTick <= 2 && lesson != Lesson::Hold) setDrum(paintRow, step, LEVEL_OFF);
 		eraseTick = 0;
 	};
 	if (touchHeld()) { // tap a step, or drag along a row to paint
@@ -158,7 +158,7 @@ void App::drawDrums() {
 				if (!pat().drums[paintRow][step] != !paint) setDrum(paintRow, step, paint);
 			}
 			if (paint && quiet()) hearDrum(paintRow);
-		} else if (!touchStarted() && paint >= 0 && hitHold >= 0 && lesson == Lesson::Off) { // resting on it opens its pop-up
+		} else if (!touchStarted() && paint >= 0 && hitHold >= 0 && (lesson == Lesson::Off || lesson == Lesson::Hold)) { // resting on it opens its pop-up
 			if (row != paintRow) hitHold = -1;
 			else if (++hitHold > 20) openHit();
 		}
@@ -356,14 +356,16 @@ bool App::hitKeys(uint32_t down, int dx, int dy) { // true: that button was for 
 	if (down & key::Start) return false;
 	return true;
 }
+Box App::hitBox() const {
+	const int w = 196, h = 82, cy = DRUM_Y + drumLine(drumRow) * DRUM_ROW, x = cellX(step % bar()) + CELL_W / 2 - w / 2;
+	return {x < 6 ? 6 : x > 314 - w ? 314 - w : x, cy < 118 ? cy + CELL_H + 7 : cy - h - 7, w, h}; // never over the step itself
+}
 void App::drawHit() {
 	const int v = pat().drums[drumRow][step];
 	if (!v) { hitOpen = false; return; } // undone, or painted over
-	const int w = 196, h = 82, cx = cellX(step % bar()), cy = DRUM_Y + drumLine(drumRow) * DRUM_ROW;
-	int x = cx + CELL_W / 2 - w / 2;
-	x = x < 6 ? 6 : x > 314 - w ? 314 - w : x;
-	const int y = cy < 118 ? cy + CELL_H + 7 : cy - h - 7, tip = cy < 118 ? y - 4 : y + h; // never over the step itself
-	const bool outside = touchStarted() && !(touchX() >= x && touchX() < x + w && touchY() >= y && touchY() < y + h);
+	const auto [x, y, w, h] = hitBox();
+	const int cx = cellX(step % bar()), cy = DRUM_Y + drumLine(drumRow) * DRUM_ROW, tip = cy < y ? y - 4 : y + h;
+	const bool outside = lesson == Lesson::Off && touchStarted() && !(touchX() >= x && touchX() < x + w && touchY() >= y && touchY() < y + h);
 	focusRing(cx, cy, CELL_W, CELL_H);
 	card(x, y, w, h, pal::paper, pal::inkSoft);
 	gfx::rect(cx + CELL_W / 2 - 3, tip, 7, 4, pal::ink);

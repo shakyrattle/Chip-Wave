@@ -113,8 +113,8 @@ void App::drawGenerator() {
 	bool changed = false;
 	char b[48];
 	const int titleW = drums ? 308 : 200;
-	card(6, 5, titleW, 26, pal::mint, pal::violet);
-	textC(6 + titleW / 2, 11, drums ? "BEAT GENERATOR" : chordGen.voices == 1 ? "BASS GENERATOR" : "CHORD GENERATOR", pal::ink, 2);
+	if (lesson == Lesson::Off) card(6, 5, titleW, 26, pal::mint, pal::violet);
+	if (lesson == Lesson::Off) textC(6 + titleW / 2, 11, drums ? "BEAT GENERATOR" : chordGen.voices == 1 ? "BASS GENERATOR" : "CHORD GENERATOR", pal::ink, 2);
 	card(6, 38, 308, 162, pal::paper, pal::inkSoft);
 	const int h = drums ? 19 : 17;
 	auto choice = [&](int x, int y, int w, const char* label, bool sel, int row) {

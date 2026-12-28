@@ -3,6 +3,16 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.19
+
+- **A longer first song with Blip:** after the beat and the melody, learn drum rolls, let the generator write a second beat,
+  and line up two patterns into a whole song. SKIP keeps what you have at any point.
+- **HELP is a book now:** twelve topics with 74 short pages. Pick one on the touch screen and read it on the top screen, with
+  a moving picture.
+- **SHOW ME takes you there:** in the studio, a help page can open the very place it is about.
+- **It remembers what you read:** dots and check marks show what is still new to you.
+- HELP opens at the topic of what you are doing.
+
 ## 0.18
 
 - **PUMP makes room for the kick:** each track can duck when the kick hits and swell back. Find it in the new MOVE view of

@@ -97,7 +97,7 @@ void App::drawTitleBottom() {
 	case TITLE_CONTINUE: todo = Todo::Continue; break;
 	case TITLE_PLAYER: todo = Todo::OpenPlayer; break;
 	case TITLE_SETTINGS: scene = Scene::Settings; intro = 0; break;
-	case TITLE_HELP: openMenu(Page::Help); helpPage = 0; break;
+	case TITLE_HELP: openMenu(Page::Help); openHelp(); break;
 	case TITLE_QUIT: todo = Todo::Quit; break;
 	case TITLE_UPDATE: openUpdate(); break;
 	case TITLE_LESSON: todo = Todo::Lesson; break;
@@ -225,7 +225,7 @@ void App::settingsKeys(uint32_t down, uint32_t rep) {
 
 // ---------------------------------------------------------------- music player
 void App::playTrack(int i) {
-	if (!audio::ok()) { toast("NO SOUND: SEE THE LAST HELP PAGE", pal::peach); return; }
+	if (!audio::ok()) { toast("NO SOUND: SEE HELP, THEN FIX IT", pal::peach); return; }
 	int n = listCount();
 	wanted = (i % n + n) % n;
 	todo = Todo::PlayTrack;

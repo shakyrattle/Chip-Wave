@@ -11,8 +11,12 @@ Step sequencer, piano roll, mixer and song arranger, with every sound synthesise
 
 Your guide is **Blip**, the little chip who shares tips on the top screen.
 
-**New to making music?** Tap MY FIRST SONG on the title screen, or HELP, then FIRST SONG. In about two minutes Blip helps you
-make a beat, chords and a melody, in the real studio. What you make is yours to save.
+**New to making music?** Tap MY FIRST SONG on the title screen, or MAKE A SONG WITH BLIP in HELP. In a few minutes Blip helps
+you make a beat with a drum roll, chords and a melody, then a second pattern with the beat generator, and line them up into a
+song. All in the real studio, and what you make is yours to save.
+
+**Looking for something?** HELP has a short page with a picture about every feature, sorted by topic. In the studio, SHOW ME
+opens the place a page is about.
 
 - **Drums:** 12 sounds on a step grid, three loudness levels, tone and decay for each. Five kits to switch between: CLASSIC,
   BREAKS, HOUSE, LO-FI and ARCADE. Hold a step to turn it into a fast roll, or to play it slightly early or late.
