@@ -143,6 +143,7 @@ static int monkey(int seed, int frames) {
 	for (int i = 0; i < frames; i++) {
 		Input in; in.down = in.repeat = (rand() % 6) ? 0 : 1u << (rand() % 32);
 		if (rand() % 3) { in.touching = true; in.tx = rand() % 320; in.ty = rand() % 240; }
+		if (i / 200 % 3 == 0) in.cx = (rand() % 201 - 100) / 100.0f;
 		frame(in); if (!alive) boot();
 	}
 	printf("seed %d: %d frames, max draws %d\n", seed, frames, maxDraws);
@@ -185,8 +186,8 @@ int main(int argc, char** argv) {
 	gfx::init();
 	if (argc == 4 && !strcmp(argv[1], "--banner")) return banner(argv[2], argv[3]);
 	if (argc == 4 && !strcmp(argv[1], "--monkey")) return monkey(atoi(argv[2]), atoi(argv[3]));
-	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"), sixth = argc > 2 && !strcmp(argv[2], "--lesson"), seventh = argc > 2 && !strcmp(argv[2], "--projects"); out = argc > 1 ? argv[1] : ".";
-	if (argc > 2 && !second && !third && !fourth && !fifth && !sixth && !seventh) { // icon.png, 48x48, drawn with the app's own art
+	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"), sixth = argc > 2 && !strcmp(argv[2], "--lesson"), seventh = argc > 2 && !strcmp(argv[2], "--projects"), eighth = argc > 2 && !strcmp(argv[2], "--songcraft"); out = argc > 1 ? argv[1] : ".";
+	if (argc > 2 && !second && !third && !fourth && !fifth && !sixth && !seventh && !eighth) { // icon.png, 48x48, drawn with the app's own art
 		std::vector<uint32_t> ic(48 * 48); gfx::target(gfx::Top, 0);
 		gfx::rectV(0, 0, 48, 24, pal::lilac, pal::pink); gfx::rectV(0, 24, 48, 24, pal::pink, pal::lemon);
 		for (int i = 0; i < 12; i++) { int k = i & 7; gfx::rect(i * 4, 41 - (k < 4 ? k : 7 - k) * 2, 4, 12, pal::aqua); }
@@ -197,7 +198,7 @@ int main(int argc, char** argv) {
 	bool even = true;
 	for (int s = 0; s < S_COUNT; s++) { size_t first = strcspn(artSource(s), "|"); for (const char* p = artSource(s); *p;) { size_t n = strcspn(p, "|"); if (n != first) { even = false; printf("sprite %d has an uneven row: %.*s\n", s, int(n), p); } p += n + (p[n] == '|'); } }
 	CHECK(even);
-	if (!second && !third && !fourth && !fifth && !sixth && !seventh) {
+	if (!second && !third && !fourth && !fifth && !sixth && !seventh && !eighth) {
 	boot(); wait(30); shot("01-developer"); wait(75); shot("02-logo"); wait(80); shot("00a-welcome"); nextName = "  Neon Fox"; tap(160, 98, 30); shot("00b-named"); tap(240, 192, 5); shot("00c-hello"); nextName = "MY TUNE"; wait(120); shot("03-title");
 	{ char t[96] = ""; storage::readSettings(t, sizeof t); CHECK(strstr(t, "\nartist NEON FOX\n")); }
 	// --- new project, drums
@@ -263,7 +264,7 @@ int main(int argc, char** argv) {
 	press(key::Down); press(key::Up);
 	tile(1); tap(254, 181); shot("73-delete-ask"); press(key::A); CHECK(have("WALTZ.cwp")); tap(254, 181); press(key::Right); press(key::A, 20); shot("74-deleted"); CHECK(!have("WALTZ.cwp")); CHECK(have("KEEPER.cwp"));
 	// --- the waltz demo
-	boot(); wait(190); tap(240, 40, 40); tap(264, 46); tap(301, 164); tile(8); tap(160, 145, 60); wait(110); shot("75-waltz-drums"); press(key::X); press(key::R); press(key::Start); wait(130); shot("76-waltz-flute"); press(key::ZR); shot("76a-dorian-piano"); press(key::ZL); press(key::ZR); press(key::ZR); wait(40); shot("76b-waltz-mixer"); press(key::B);
+	boot(); wait(190); tap(240, 40, 40); tap(264, 46); tap(301, 164); tap(301, 164); tile(10); tap(160, 145, 60); wait(110); shot("75-waltz-drums"); press(key::X); press(key::R); press(key::Start); wait(130); shot("76-waltz-flute"); press(key::ZR); shot("76a-dorian-piano"); press(key::ZL); press(key::ZR); press(key::ZR); wait(40); shot("76b-waltz-mixer"); press(key::B);
 	tap(192, 16); for (int i = 0; i < 40; i++) tap(120, 180, 2); tap(147, 219); wait(120); shot("77-many-patterns"); for (int i = 0; i < 3; i++) tap(297, 60); wait(30); shot("78-scrolled-up");
 	// --- generators
 	boot(); wait(190); tap(80, 40, 40); wait(120); tap(140, 207, 30); shot("80-beat-generator"); tap(270, 52); tap(103, 118); tap(119, 220); shot("81-trap"); tap(199, 220); wait(60); CHECK(heard.state == Play::Playing); shot("82-listening"); tap(278, 220, 10); CHECK(heard.state == Play::Playing); wait(110); shot("83-beat-kept"); press(key::B);
@@ -431,6 +432,33 @@ int main(int argc, char** argv) {
 	// making a new one from the + tile, with a question about unsaved work; and the monkey-ish corner: no card
 	tap(cx(3), 171); press(key::Select); tap(240, 122, 20); for (int i = 0; i < 12; i++) press(key::Right, 3); shot("RB-plus"); press(key::A, 20); shot("RC-ask"); press(key::Right); press(key::A, 40); shot("RD-new");
 	{ std::string d = "rm -rf '" CHIPWAVE_ROOT "' && touch '" CHIPWAVE_ROOT "'"; CHECK(!system(d.c_str())); } boot(); wait(190); tap(240, 40, 30); shot("RE-no-card"); tap(264, 46, 10); tile(0); tap(90, 181, 20); tap(160, 170, 30); shot("RF-no-card-export"); press(key::A); press(key::A, 5);
+	}
+	if (eighth) { // --- the filter, kits, own sounds and song tools
+	auto stick = [](float x, int n) { Input i; i.cx = x; while (n--) frame(i); };
+	auto keep = [](const char* name) { nextName = name; press(key::Select); tap(80, 90); tap(80, 122); wait(130); press(key::B); return saved(name); };
+	storage::writeSettings("1 0 1 1 1 1\nartist NEON FOX\nupdates 0 0 0\nversion " CHIPWAVE_VERSION "\n");
+	boot(); wait(190); tap(240, 40, 30); openDemo(1); tap(160, 229); shot("T0-drums");
+	int hits = heard.drumHits[KICK]; tap(301, 198, 50); CHECK(heard.drumHits[KICK] != hits); shot("T1-breaks"); tap(240, 198); tap(240, 198); shot("T2-lofi"); tap(270, 62); shot("T3-drum-filter");
+	drag(20, 210, 300, 172); wait(2); shot("T4-drum-sweep"); press(key::R); shot("T5-synth-filter"); drag(20, 175, 160, 210); drag(160, 210, 306, 180); wait(2); shot("T6-drawn"); tap(230, 91); tap(240, 121); tap(300, 151); shot("T7-knobs");
+	press(key::Start, 200); shot("T8-playing"); press(key::B); tap(270, 16); 
+	{ auto p = keep("SWEPT"); CHECK(p->kit == 3); CHECK(p->patterns[0].swept(0)); CHECK(p->patterns[0].swept(1)); CHECK(p->filter[1].cutoff == 5); CHECK(p->filter[1].reso > 4); CHECK(p->filter[1].bite == 10); }
+	tap(90, 152); { auto p = keep("WAVY"); const int n = p->patterns[0].steps(); int up = 0, high = 0; for (int s = 1; s < n; s++) { up += p->patterns[0].sweep[1][s] > p->patterns[0].sweep[1][s - 1]; high = std::max(high, int(p->patterns[0].sweep[1][s])); } CHECK(up > 4 && up < n - 4); CHECK(high > 36); shot("T9-wave"); }
+	tap(123, 152); { auto p = keep("CLEAN"); CHECK(!p->patterns[0].swept(1)); CHECK(p->patterns[0].swept(0)); } tap(242, 16); { auto p = keep("BACK"); CHECK(p->patterns[0].swept(1)); }
+	tap(190, 62); shot("U0-tone");
+	// a sound of my own, used in another song
+	tap(74, 67, 20); shot("U1-instruments"); tap(152, 220); shot("U2-empty-bank"); nextName = "ACID WORM"; tap(48, 60, 30); shot("U3-saved"); CHECK(have("sounds.txt")); tap(52, 220, 30); shot("U4-named"); { auto p = keep("OWN"); CHECK(!strcmp(p->label[0], "ACID WORM")); }
+	boot(); wait(190); tap(80, 40, 40); press(key::R); tap(160, 229); tap(74, 67, 20); tap(152, 220); shot("U5-next-song"); tap(48, 60); tap(52, 220, 30); shot("U6-in-use"); { auto p = keep("REUSED"); CHECK(!strcmp(p->label[0], "ACID WORM")); CHECK(p->filter[1].cutoff == 5); CHECK(p->filter[1].bite == 10); }
+	tap(235, 40, 20); tap(152, 220); shot("U7a-adding"); tap(48, 60, 30); shot("U7-as-new-track"); { auto p = keep("ADDED"); CHECK(!strcmp(p->label[p->synths - 1], "ACID WORM")); }
+	tap(74, 67, 20); press(key::Y); press(key::X); shot("U8-which"); tap(48, 60, 20); shot("U9-sure"); press(key::A); tap(260, 220); tap(48, 60, 20); press(key::Right); press(key::A, 20); shot("UA-gone"); tap(52, 220, 20); tap(9 + 4, 67); { auto p = keep("PLAIN"); CHECK(!p->label[p->synths - 1][0]); CHECK(p->filter[p->synths].cutoff == 10); }
+	{ FILE* f = fopen("sd/ChipWave/sounds.txt", "wb"); fputs("junk\n1 2 3\n99 0 0 0 0 0 0 0 0 BAD\n2 2 0 4 5 0 4 8 6 GOOD ONE\n2 2 0 4 5 0 4 8 6 a very very long name for it\n2 2 0 4 5 0 4 8 6 \n", f); fclose(f); }
+	boot(); wait(190); tap(80, 40, 40); press(key::R); tap(160, 229); tap(74, 67, 20); press(key::Y); shot("UB-two-good-ones"); press(key::B, 20);
+	// the parts of a song
+	boot(); wait(190); tap(240, 40, 30); openDemo(1); tap(288, 229); shot("V0-song"); tap(24, 69); tap(198, 196, 20); shot("V1-part"); tap(60, 161); tap(60, 67); tap(160, 91); shot("V2-changed"); tap(60, 220); tap(260, 161); shot("V3-fill"); press(key::R); press(key::Down); press(key::Right); press(key::A); tap(160, 161); shot("V4-third"); tap(260, 220, 20); shot("V5-marks");
+	{ auto p = keep("PARTS"); CHECK(p->part[0] == (PART_FADE_IN | 1 | 1 << 4)); CHECK(p->part[1] == PART_FILL); CHECK(p->part[2] & PART_FADE_OUT); }
+	tap(24, 69); tap(84, 196); carry(24, 69, 24 + 36 * 3, 69); shot("V6-moved"); { auto p = keep("MOVED"); CHECK(p->part[0] == (PART_FADE_IN | 1 | 1 << 4)); CHECK(p->part[3] == p->part[0]); CHECK(p->part[1] == PART_FILL); }
+	tap(24, 69); tap(275, 196, 60); CHECK(heard.song); shot("V7-play"); press(key::B);
+	// a sweep played in JAM, and recorded
+	boot(); wait(190); tap(240, 40, 30); openDemo(1); press(key::R); tap(32, 229); stick(-0.6f, 20); shot("W0-live"); wait(5); press(key::Start, 2); while (heard.lead) frame(); wait(20); stick(-1, 30); stick(-0.5f, 40); wait(10); press(key::Start, 10); shot("W1-got-it"); tap(96, 229); { auto p = keep("LIVE"); int n = 0; for (int s = 0; s < p->patterns[0].steps(); s++) n += p->patterns[0].sweep[1][s] != 0; printf("      %d steps swept\n", n); CHECK(n > 5 && n < 16); } tap(160, 229); tap(270, 62); shot("W2-in-the-lane"); tap(242, 16); { auto p = keep("UNLIVE"); CHECK(!p->patterns[0].swept(1)); }
 	}
 	if (fifth) {
 	auto down = [](uint32_t k) { Input i; i.down = i.repeat = i.held = k; frame(i); };

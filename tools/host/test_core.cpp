@@ -111,7 +111,7 @@ static int sharing() {
 				if (s == 0xFF) { int type = m[at++], len = m[at++]; ended = type == 0x2F; at += len; } else if (s >> 4 == 0xC) at++; else { int k = m[at], v = m[at + 1]; at += 2; bad += k > 127 || v > 127; if (s >> 4 == 9) { on++; held[s & 15][k]++; } else if (s >> 4 == 8) { off++; held[s & 15][k]--; } } }
 			bad += at != end || !ended; tracks++; longest = t > longest ? t : longest; for (auto& c : held) for (int k : c) stuck += k != 0;
 		}
-		uint32_t want = a->songBars() * a->barSteps() * 120; int notes = 0; for (int i = 0; i < a->slots(); i++) { const Pattern& p = a->patterns[a->slot(i)]; for (auto& l : p.synth) notes += l.count; for (auto& r : p.drums) for (int k = 0; k < p.steps(); k++) notes += r[k] != 0; }
+		uint32_t want = a->songBars() * a->barSteps() * 120; int notes = 0; for (int i = 0; i < a->slots(); i++) { const Pattern& p = a->patterns[a->slot(i)]; for (int t = 0; t < a->synths; t++) if (a->heard(i, 1 + t)) notes += p.synth[t].count; if (a->heard(i, 0)) for (int d = 0; d < DRUMS; d++) for (int k = 0; k < p.steps(); k++) notes += !a->drum[d].mute && a->drumAt(i, d, k) != 0; }
 		CHECK(!bad && at == n && tracks == a->tracks() + 1 && on == notes && off == on && !stuck && longest == want, "%s as MIDI: %d tracks, %d notes (%d expected), %d stuck, %zu KB", a->name, tracks, on, notes, stuck, n / 1024);
 	}
 	{ // WAV
@@ -359,11 +359,38 @@ int main(int argc, char** argv) {
 		}
 		Rig r; r.p->synth[0] = {0, WAVE_SOFT, 2, 2, 0, 0}; r.send(); r.run(2); r.e->command({Command::HoldNote, 0, 57, 2}); r.run(20); r.e->command({Command::LetGo, 0, 57}); r.e->command({Command::HoldNote, 0, 69, 2 | 4}); auto x = capture(r, 0, 40); double early = pitchAt(x, 100, 700), late = pitchAt(x, 5000, 4000); CHECK(early < 330 && fabs(late - 440) < 4, "a finger slides too: %.0f to %.0f Hz", early, late); r.e->command({Command::LetGo, 0, 69}); r.run(60); CHECK(peakNow() == 0, "and lets go of the right note");
 	}
+	{ // the filter
+		auto tone = [&](Filter f, int sweep, uint8_t wave) { // how much of a bright sound is left
+			Rig r; r.p->synth[0] = {0, wave, 0, 4, 0, 0}; r.p->filter[1] = f; r.p->patterns[0].synth[0].add({0, 45, 16, 3}); if (sweep) memset(r.p->patterns[0].sweep[1], sweep, 16); r.send(); r.e->command({Command::PlayPattern, 0});
+			auto x = capture(r, 0, 120); double all = 0, high = 0; for (size_t i = 6000; i < 20000; i++) { all += double(x[i]) * x[i]; const double d = x[i] - x[i - 1]; high += d * d; } return std::pair<double, double>(sqrt(all / 14000), sqrt(high / 14000));
+		};
+		auto open = tone(FILTER_OPEN, 0, WAVE_SAW), half = tone({5, 0, 0}, 0, WAVE_SAW), shut = tone({0, 0, 0}, 0, WAVE_SAW), swept = tone(FILTER_OPEN, 21, WAVE_SAW), ring = tone({5, 10, 0}, 0, WAVE_SAW);
+		CHECK(half.second < open.second * 0.5 && shut.second < half.second * 0.5 && shut.first > 20, "closing it takes the brightness away: %.0f, %.0f, %.0f", open.second, half.second, shut.second);
+		CHECK(fabs(swept.second - half.second) < half.second * 0.1, "a sweep does what the knob does: %.0f and %.0f", swept.second, half.second);
+		CHECK(ring.second > half.second * 1.2 && ring.first < open.first * 2, "resonance rings: %.0f, and stays in hand: %.0f of %.0f", ring.second, ring.first, open.first);
+		Rig r; r.p->filter[1] = {2, 10, 10}; r.p->filter[0] = {4, 10, 0}; for (int s = 0; s < 16; s++) { r.p->patterns[0].drums[s % DRUMS][s] = 3; r.p->patterns[0].synth[0].add({uint8_t(s), uint8_t(36 + s * 4), 1, 3}); r.p->patterns[0].sweep[0][s] = 1 + s % 2 * 40; r.p->patterns[0].sweep[1][s] = 41 - s % 3 * 20; } r.p->bpm = 240; r.send(); r.e->command({Command::PlayPattern, 0});
+		double top = 0; for (float v : capture(r, 0, 1500)) top = std::max(top, fabs(double(v))); CHECK(top < 32767 && top > 1000, "wild sweeps at full resonance stay finite: %.0f", top);
+		r.e->command({Command::Stop}); r.run(400); CHECK(peakNow() == 0, "and fall silent afterwards");
+		for (int k = 0; k < KITS; k++) { Rig q; q.p->kit = k; for (int d = 0; d < DRUMS; d++) q.p->patterns[0].drums[d][d] = 3; q.send(); q.e->command({Command::PlayPattern, 0}); double e = 0, m = 0; auto x = capture(q, 0, 160); for (float v : x) { e += double(v) * v; m = std::max(m, fabs(double(v))); } CHECK(m > 5000 && m < 32767, "the %s kit: peak %.0f, RMS %.1f dBFS", KIT_NAME[k], m, 20 * log10(sqrt(e / x.size()) / 32768)); }
+	}
+	{ // the parts of a song
+		Rig r; r.p->bpm = 240; r.p->patternCount = 1; auto& p = r.p->patterns[0]; p.drums[HAT][0] = p.drums[HAT][12] = 2; p.synth[0].add({0, 69, 16, 2}); r.p->synth[0] = {0, WAVE_SQUARE, 0, 0, 0, 0}; r.p->arrange(); for (int i = 0; i < 3; i++) r.p->insertPart(1, 0);
+		r.p->part[1] = 1 << 1; r.p->part[2] = 1; r.p->part[3] = PART_FADE_OUT; r.send(); r.e->command({Command::PlaySong, 0, 0}); auto x = capture(r, 0, 4 * SAMPLE_RATE / BLOCK); double e[8] = {}; for (int i = 0; i < 8; i++) for (int k = 2000; k < 9000; k++) e[i] += fabs(x[i * SAMPLE_RATE / 2 + k]) / 7000;
+		CHECK(e[0] > 500 && e[1] > 500 && e[2] < e[0] * 0.05 && e[4] > e[0] * 0.8, "a muted track rests for its part only: %.0f, %.0f, %.0f", e[0], e[2], e[4]);
+		CHECK(e[7] < e[6] * 0.35 && e[6] < e[4], "the last part fades away: %.0f, %.0f", e[6], e[7]);
+		int before = r.e ? 0 : 1; (void)before; r.p->part[1] = PART_FILL; r.p->part[3] = 0; int fill = 0, usual = 0; for (int s = 0; s < 16; s++) for (int d = 0; d < DRUMS; d++) { fill += r.p->drumAt(1, d, s) != 0; usual += r.p->drumAt(0, d, s) != 0; }
+		CHECK(usual == 2 && fill > 6 && r.p->drumAt(1, HAT, 0) == 2 && !r.p->drumAt(1, HAT, 12) && r.p->drumAt(2, CRASH, 0) && !r.p->drumAt(1, CRASH, 0), "a fill takes the last half bar and hands over with a crash: %d hits", fill);
+		for (int m = 0; m < METERS; m++) { r.p->meter = m; for (auto& q : r.p->patterns) { q.bar = r.p->barSteps(); q.clear(1); } for (int i = 0; i < 4; i++) { r.p->part[i] = PART_FILL; int n = 0; for (int s = 0; s < r.p->barSteps(); s++) for (int d = 0; d < DRUMS; d++) n += r.p->drumAt(i, d, s) != 0; if (n < 3) { failures++; printf("FAIL  an empty fill in meter %d\n", m); } } }
+		auto q = std::make_unique<Project>(); projectDemo(*q, 1); q->arrange(); const int n = q->synths; q->part[0] = 1 | 1 << 2 | 1 << n | PART_FILL; q->filter[2] = {1, 2, 3}; strcpy(q->label[1], "HERS"); q->patterns[0].sweep[2][3] = 9; q->removeSynth(0);
+		CHECK(q->part[0] == (1 | 1 << 1 | 1 << (n - 1) | PART_FILL) && q->filter[1].reso == 2 && !strcmp(q->label[0], "HERS") && q->patterns[0].sweep[1][3] == 9 && q->filter[n].cutoff == PARAM_MAX, "removing a track takes only its own things along");
+		q->song[0] = 0; q->song[1] = 1; q->part[1] = PART_FADE_IN; q->movePart(0, 1); CHECK(q->part[0] == PART_FADE_IN && q->part[1] & PART_FILL && q->song[1] == 0, "a moved part keeps its settings"); q->deletePattern(1); CHECK(q->part[0] & PART_FILL, "so does one whose neighbour goes");
+		Pattern& w = q->patterns[0]; w.clear(2); for (int s = 0; s < 32; s++) w.sweep[1][s] = 1 + s; w.removeBar(0); CHECK(w.sweep[1][0] == 17 && !w.sweep[1][16], "removing a bar moves its sweep"); w.setBars(2); CHECK(w.sweep[1][16] == 17, "and adding one copies it");
+	}
 	{ // files
 		auto a = std::make_unique<Project>(), b = std::make_unique<Project>(); std::vector<uint8_t> f(MAX_FILE_SIZE + 1);
 		for (int d = 0; d < DEMOS; d++) { projectDemo(*a, d); size_t n = projectEncode(*a, f.data()); CHECK(projectDecode(f.data(), n, *b) == FileResult::Ok && same(*a, *b), "demo %d survives save and load (%zu bytes)", d + 1, n); }
-		projectNew(*a, "BIGGEST"); a->patternCount = MAX_PATTERNS; a->songLen = MAX_SLOTS; a->meter = 8; while (a->synths < SYNTHS) a->addSynth(5);
-		for (auto& p : a->patterns) { p.bar = 24; p.clear(4); for (auto& l : p.synth) for (int i = 0; i < MAX_NOTES; i++) l.add({uint8_t(i), uint8_t(36 + i % 60), 1, 2}); }
+		projectNew(*a, "BIGGEST"); a->patternCount = MAX_PATTERNS; a->songLen = MAX_SLOTS; a->meter = 8; while (a->synths < SYNTHS) a->addSynth(5); for (auto& l : a->label) strcpy(l, "ELEVEN CHAR"); for (auto& b : a->part) b = PART_ALL; a->kit = KITS - 1; for (auto& f : a->filter) f = {3, 9, 7};
+		for (auto& p : a->patterns) { memset(p.sweep, SWEEP_MAX + 1, sizeof p.sweep); p.bar = 24; p.clear(4); for (auto& l : p.synth) for (int i = 0; i < MAX_NOTES; i++) l.add({uint8_t(i), uint8_t(36 + i % 60), 1, 2}); }
 		size_t big = projectEncode(*a, f.data()); CHECK(big <= MAX_FILE_SIZE && projectDecode(f.data(), big, *b) == FileResult::Ok && same(*a, *b), "a completely full project survives too (%zu KB)", big / 1024);
 
 		projectDemo(*a, 1); size_t n = projectEncode(*a, f.data()); std::vector<uint8_t> g; int slipped = 0;
@@ -375,7 +402,7 @@ int main(int argc, char** argv) {
 		srand(3); int wrong = 0;
 		for (int i = 0; i < 4000; i++) {
 			std::vector<uint8_t> v(f.begin(), f.begin() + 16 + rand() % (n - 16)); for (int k = 0; k < 6; k++) { size_t at = 16 + rand() % (v.size() - 15); if (at < v.size()) v[at] = rand(); }
-			v[4] = 1 + rand() % 6; uint32_t len = v.size() - 16, c = crc(v.data() + 16, len); memcpy(&v[8], &len, 4); memcpy(&v[12], &c, 4);
+			v[4] = 1 + rand() % 7; uint32_t len = v.size() - 16, c = crc(v.data() + 16, len); memcpy(&v[8], &len, 4); memcpy(&v[12], &c, 4);
 			if (projectDecode(v.data(), v.size(), *b) == FileResult::Ok) wrong += b->patternCount < 1 || b->patternCount > MAX_PATTERNS;
 		}
 		CHECK(!wrong, "4000 forged files are read without a crash");
@@ -387,6 +414,7 @@ int main(int argc, char** argv) {
 		CHECK(!strcmp(b->name, "SUNSET ARCADE") && b->bpm == 124 && b->patternCount == 4 && b->synth[0].wave == WAVE_SAW && b->drum[SNARE].mute, "with its name, tempo and sounds");
 		old = fopen("tools/host/fixtures/version2.cwp", "rb"); g.resize(9999); m = old ? fread(g.data(), 1, g.size(), old) : 0; if (old) fclose(old);
 		{ FILE* f5 = fopen("tools/host/fixtures/version5.cwp", "rb"); std::vector<uint8_t> v(9999); size_t k = f5 ? fread(v.data(), 1, v.size(), f5) : 0; if (f5) fclose(f5); CHECK(projectDecode(v.data(), k, *a) == FileResult::Ok && !strcmp(a->artist, "SHAKY RATTLE TEAM"), "a project saved by Chip Wave 0.8 opens"); }
+		{ FILE* f6 = fopen("tools/host/fixtures/version6.cwp", "rb"); std::vector<uint8_t> v(MAX_FILE_SIZE); size_t k = f6 ? fread(v.data(), 1, v.size(), f6) : 0; if (f6) fclose(f6); auto q = std::make_unique<Project>(); projectDemo(*q, 3); CHECK(k > 6 && v[4] == 6 && projectDecode(v.data(), k, *b) == FileResult::Ok && same(*q, *b), "a project saved by Chip Wave 0.16 opens with everything intact"); }
 		a->artist[0] = 0; a->root = a->scale = 0; a->synth[1].wave = WAVE_SOFT; a->mix[T_BASS].pan = 2;
 		CHECK(projectDecode(g.data(), m, *b) == FileResult::Ok && same(*a, *b), "a project saved by Chip Wave 2 opens with everything intact");
 		old = fopen("tools/host/fixtures/version3.cwp", "rb"); m = old ? fread(g.data(), 1, g.size(), old) : 0; if (old) fclose(old);

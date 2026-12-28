@@ -28,6 +28,12 @@ void App::drawMonitor() {
 	blob(6, 34, 388, 78, 5, pal::ink);
 	drawScope(14, 38, 304, 70, 76);
 	drawCountIn();
+	if (liveTrack >= 0) { // the Circle Pad is sweeping
+		blob(14, 92, 148, 14, 3, pal::inkDeep);
+		text(20, 96, "FILTER", pal::lemon);
+		gfx::rect(62, 97, 94, 5, pal::ink);
+		gfx::rectH(62, 97, liveSent * 94 / 250, 5, pal::violet, pal::lemon);
+	}
 	const int gap = 68 / proj.tracks(), mw = gap - (gap > 12 ? 4 : 2);
 	for (int t = 0; t < proj.tracks(); t++) {
 		int x = 322 + t * gap, lit = int(meter[t] * 13 + 0.5f);
@@ -162,7 +168,8 @@ const char* App::hint(char* b, int size) {
 		case Page::Transpose: return "SING ALONG! FIND THE HEIGHT THAT FITS.";
 		case Page::Generate: return track != T_DRUMS && !keysLast ? (ticks / 300 % 2 ? "LOCK THE CHORDS YOU LOVE, THEN ROLL." : "TAP A CHORD TO HEAR IT.") : "X ROLLS THE DICE, Y PLAYS, A KEEPS IT.";
 		case Page::Key: return proj.scale ? "EVERY NOTE IN THE KEY WILL SOUND RIGHT!" : "NO KEY: USE ANY NOTE YOU LIKE.";
-		case Page::Instruments: return adding ? "PICK A NEW FRIEND FOR THE BAND!" : "SAME NOTES, NEW SOUND. TRY A FEW!";
+		case Page::Part: return "FILLS LEAD IN, FADES EASE OUT. LAYER IT UP!";
+		case Page::Instruments: return erasing ? "BE SURE! THIS ONE HAS NO UNDO." : bank ? "YOUR SOUNDS, READY FOR EVERY SONG!" : adding ? "PICK A NEW FRIEND FOR THE BAND!" : "SAME NOTES, NEW SOUND. TRY A FEW!";
 		case Page::Help: return ticks / 300 % 2 ? "TAP THE ARROWS TO TURN THE PAGE." : "NEW HERE? LET'S MAKE A SONG TOGETHER!";
 		case Page::Confirm: return "NO RUSH, TAKE A SECOND TO DECIDE.";
 		case Page::Patterns: return "COPY A PATTERN TO MAKE A VARIATION OF IT.";
@@ -182,13 +189,14 @@ const char* App::hint(char* b, int size) {
 	int turn = ticks / 420;
 	switch (tab) {
 	case Tab::Mixer: return turn % 3 == 2 ? "D-PAD PICKS A TRACK AND SETS ITS VOLUME." : turn % 3 ? "THE TOP SLIDERS PAN FROM LEFT TO RIGHT." : "THE BLUE SLIDERS SEND A TRACK TO THE ECHO!";
-	case Tab::Song: return turn % 2 ? "HOLD A PART, THEN DRAG IT TO MOVE IT." : "LINE UP PATTERNS TO BUILD A WHOLE SONG!";
-	case Tab::Sound: return track == T_DRUMS ? "TONE CHANGES THE PITCH, DECAY THE LENGTH." : turn % 3 == 2 ? "OCTAVE MOVES THE NOTES YOU ALREADY HAVE." : turn % 2 ? "MORE PLUCK MAKES NOTES SHORT AND BOUNCY." : "LONG ATTACK AND RELEASE SOUND DREAMY.";
+	case Tab::Song: return turn % 3 == 2 ? "EDIT PART MUTES TRACKS, FADES AND FILLS." : turn % 3 ? "HOLD A PART, THEN DRAG IT TO MOVE IT." : "LINE UP PATTERNS TO BUILD A WHOLE SONG!";
+	case Tab::Sound: if (filterView) return turn % 3 == 2 ? "IN JAM, THE CIRCLE PAD SWEEPS THE FILTER!" : turn % 3 ? "TAP WAVE AGAIN FOR A FASTER WOBBLE." : "DRAW IN THE BOX TO OPEN AND CLOSE THE SOUND.";
+		return track == T_DRUMS ? turn % 2 ? "TRY ANOTHER KIT! YOUR BEAT STAYS THE SAME." : "TONE CHANGES THE PITCH, DECAY THE LENGTH." : turn % 3 == 2 ? "OCTAVE MOVES THE NOTES YOU ALREADY HAVE." : turn % 2 ? "MORE PLUCK MAKES NOTES SHORT AND BOUNCY." : "LONG ATTACK AND RELEASE SOUND DREAMY.";
 	case Tab::Jam: {
 		if (recording) return now.lead || jamWait ? "HERE WE GO! COME IN ON THE NEXT BAR." : turn % 2 ? "KEEP GOING! EVERY ROUND ADDS MORE." : "OOPS? UNDO TAKES BACK THE LAST ROUND.";
-		static const char* drumTips[] = {"PLAY THE PADS, OR USE ALL THE BUTTONS!", "START RECORDS. SELECT GOES BACK TO EDIT.", "HIT A PAD LOW FOR LOUD, HIGH FOR SOFT."};
-		static const char* keyTips[] = {"PRESS A KEY LOW FOR LOUD, HIGH FOR SOFT.", "START RECORDS. SELECT GOES BACK TO EDIT.", "TURN ON SLIDE, THEN DRAG ACROSS THE KEYS.", "SET A KEY AND NO NOTE CAN SOUND WRONG!"};
-		return track == T_DRUMS ? drumTips[turn % 3] : keyTips[turn % 4];
+		static const char* drumTips[] = {"SWEEP THE FILTER WITH THE CIRCLE PAD!", "PLAY THE PADS, OR USE ALL THE BUTTONS!", "START RECORDS. SELECT GOES BACK TO EDIT.", "HIT A PAD LOW FOR LOUD, HIGH FOR SOFT."};
+		static const char* keyTips[] = {"PUSH THE CIRCLE PAD LEFT TO SWEEP THE FILTER!", "PRESS A KEY LOW FOR LOUD, HIGH FOR SOFT.", "START RECORDS. SELECT GOES BACK TO EDIT.", "TURN ON SLIDE, THEN DRAG ACROSS THE KEYS.", "SET A KEY AND NO NOTE CAN SOUND WRONG!"};
+		return track == T_DRUMS ? drumTips[turn % 4] : keyTips[turn % 5];
 	}
 	case Tab::Edit: break;
 	}

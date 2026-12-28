@@ -76,6 +76,7 @@ void App::jamRecord() {
 	flush();
 	recording = true;
 	jamTaken = jamLoops = 0;
+	jamSwept = false;
 	jamPass = jamLastLine = -1;
 	jamWait = 0;
 	jamSeen = now.step;
@@ -94,6 +95,7 @@ void App::jamStop() { // the music plays on
 	char b[48];
 	snprintf(b, sizeof b, jamTaken == 1 ? "GOT IT! 1 NOTE RECORDED" : "GOT IT! %d NOTES RECORDED", jamTaken);
 	if (jamTaken) toast(b, pal::mint);
+	else if (jamSwept) toast("GOT IT! SWEEP RECORDED", pal::mint);
 }
 void App::jamSettle() { // lets every finger go and writes down what is still waiting
 	for (Finger& f : fingers) jamUp(f);
@@ -103,6 +105,7 @@ void App::jamSettle() { // lets every finger go and writes down what is still wa
 void App::jamForget() { // undone before it was even written
 	takeCount = 0;
 	jamPass = -1;
+	liveStep = -1;
 	for (Finger& f : fingers) f.start = -1;
 }
 void App::jamWrite(const Take& t) {
@@ -236,7 +239,7 @@ void App::jamKeys(uint32_t down, uint32_t heldKeys) {
 	if (down & key::Select) { jamStop(); jamSettle(); tab = Tab::Edit; return; }
 	int white[10], black[10];
 	const bool drums = track == T_DRUMS;
-	const int loud = heldKeys & key::PadUp ? LEVEL_SOFT : heldKeys & key::PadDown ? LEVEL_LOUD : LEVEL_MID; // up and down, like on the pads
+	const int loud = liveTrack >= 0 ? LEVEL_MID : heldKeys & key::PadUp ? LEVEL_SOFT : heldKeys & key::PadDown ? LEVEL_LOUD : LEVEL_MID; // up and down, like on the pads
 	if (!drums) {
 		if (down & key::ZL) jamOctave(-1);
 		if (down & key::ZR) jamOctave(1);

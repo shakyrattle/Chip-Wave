@@ -25,6 +25,7 @@ struct Command {
 		HoldNote,    // a = synth, b = pitch, c = level; sounds until LetGo. c + 4: slides in from the last one
 		LetGo,       // a = synth, b = pitch
 		Blip,        // a = pitch; menu sound
+		Sweep,       // a = track, b = cutoff * 25, c = 1; takes over from the knob and the pattern until c = 0
 	} type;
 	uint8_t a = 0, b = 0, c = 0;
 };
@@ -83,6 +84,8 @@ private:
 	float drum(int d);
 	float tone(SynthVoice& v);
 	void start(bool song, int at);
+	void moveFilters(); // towards where they should be right now
+	float fadeNow() const;
 	void releaseAll();
 
 	Project proj;
@@ -100,6 +103,18 @@ private:
 	struct { uint32_t phase, inc; float env, mul; } clk = {};
 	float echoL[ECHO_LEN] = {}, echoR[ECHO_LEN] = {}, echoSend[TRACKS] = {}, echoAt = 0, softL = 0, softR = 0;
 	int echoHead = 0, echoIdle = ECHO_LEN; // idle: samples since anything went in
+	struct TrackFilter { // a state-variable low-pass; the drums use both sides
+		float at = PARAM_MAX, live = -1, bite = 0; // cutoff now, held by the player (-1: not), the last note's kick
+		float setAt = -1, setReso = -1, wet = 0, a1 = 0, a2 = 0, a3 = 0, level = 1, s1[2] = {}, s2[2] = {};
+		float run(float x, int side) {
+			const float v3 = x - s2[side], v1 = a1 * s1[side] + a2 * v3, v2 = s2[side] + a2 * s1[side] + a3 * v3;
+			s1[side] = 2 * v1 - s1[side];
+			s2[side] = 2 * v2 - s2[side];
+			return x + (v2 * level - x) * wet;
+		}
+	} filters[TRACKS];
+	float fade = 1, crushed[2] = {}, dulled[2] = {};
+	int crushLeft = 0;
 	float gainL[TRACKS] = {}, gainR[TRACKS] = {};
 	float table[WAVE_COUNT][32];
 	uint32_t noteInc[128];

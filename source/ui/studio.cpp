@@ -374,7 +374,7 @@ void App::drawTools() {
 }
 
 // ---------------------------------------------------------------- sound
-static bool knob(int x, int y, int w, const char* name, uint8_t& p, Color c, int def) {
+bool App::knob(int x, int y, int w, const char* name, uint8_t& p, Color c, int def) {
 	char n[8];
 	int v;
 	text(x, y, name, pal::inkSoft);
@@ -387,28 +387,34 @@ static bool knob(int x, int y, int w, const char* name, uint8_t& p, Color c, int
 
 void App::drawSound() {
 	bool moved = false;
+	for (int i = 0; i < 2; i++)
+		if (button(152 + i * 81, 55, 77, 16, filterView == i ? pal::lemon : pal::paper, i ? "FILTER" : "TONE", -1, filterView == i ? Selected : Normal)) filterView = i;
+	const bool small = filterView; // makes room for the sweep
 	if (track == T_DRUMS) {
 		for (int i = 0; i < DRUMS; i++) { // twelve pads to play and choose from
-			int d = DRUM_ROWS[i], x = 9 + i % 3 * 45, y = 58 + i / 3 * 39;
+			int d = DRUM_ROWS[i], x = 9 + i % 3 * 45, y = small ? 56 + i / 3 * 21 : 58 + i / 3 * 39;
 			bool sel = d == drumRow;
-			if (button(x, y, 42, 34, flash[d] > 0.5f ? pal::white : proj.drum[d].mute ? pal::mist : DRUM_COLOR[d], DRUM_NAME[d], -1, sel ? Selected : Normal)) {
+			if (button(x, y, 42, small ? 18 : 34, flash[d] > 0.5f ? pal::white : proj.drum[d].mute ? pal::mist : DRUM_COLOR[d], DRUM_NAME[d], -1, sel ? Selected : Normal)) {
 				drumRow = d;
 				hearDrum(d);
 			}
-			if (sel) gfx::rect(x + 6, y + 29, 30, 2, pal::ink);
+			if (sel && !small) gfx::rect(x + 6, y + 29, 30, 2, pal::ink);
 		}
+		if (filterView) { drawFilter(); return; }
 		DrumSound& s = proj.drum[drumRow];
 		const DrumSound& def = DRUM_DEFAULT[drumRow];
-		textShadow(152, 58, DRUM_NAME[drumRow], pal::ink, DRUM_COLOR[drumRow], 2);
-		if (button(262, 56, 48, 18, s.mute ? pal::coral : pal::paper, s.mute ? "MUTED" : "MUTE", -1, s.mute ? Selected : Normal)) {
+		textShadow(152, 77, DRUM_NAME[drumRow], pal::ink, DRUM_COLOR[drumRow], 2);
+		if (button(262, 75, 48, 17, s.mute ? pal::coral : pal::paper, s.mute ? "MUTED" : "MUTE", -1, s.mute ? Selected : Normal)) {
 			s.mute ^= 1;
 			editedHead();
 		}
-		moved |= knob(152, 86, 158, "TONE", s.tone, pal::aqua, def.tone);
-		moved |= knob(152, 120, 158, "DECAY", s.decay, pal::pink, def.decay);
-		moved |= knob(152, 154, 158, "VOLUME", s.volume, pal::lemon, def.volume);
-		text(152, 192, "DOUBLE TAP A SLIDER", pal::grey);
-		text(152, 203, "TO RESET IT", pal::grey);
+		moved |= knob(152, 99, 158, "TONE", s.tone, pal::aqua, def.tone);
+		moved |= knob(152, 126, 158, "DECAY", s.decay, pal::pink, def.decay);
+		moved |= knob(152, 153, 158, "VOLUME", s.volume, pal::lemon, def.volume);
+		text(152, 194, "KIT", pal::inkSoft);
+		if (button(174, 187, 18, 22, pal::lemon, "<")) pickKit(proj.kit + KITS - 1);
+		if (button(195, 187, 94, 22, pal::coral, KIT_NAME[proj.kit])) pickKit(proj.kit + 1);
+		if (button(292, 187, 18, 22, pal::lemon, ">")) pickKit(proj.kit + 1);
 	} else {
 		SynthSound& s = proj.synth[track - 1];
 		const SynthSound& def = PRESET[s.kind].sound;
@@ -424,13 +430,14 @@ void App::drawSound() {
 			if (!sel) { s.wave = w; editedHead(); }
 			hearNote(pitch());
 		}
+		if (filterView) { drawFilter(); return; }
 		text(10, 147, "OCTAVE", pal::inkSoft);
 		if (button(54, 142, 41, 19, pal::paper, "DOWN")) shiftOctave(-1);
 		if (button(98, 142, 41, 19, pal::paper, "UP")) shiftOctave(1);
-		moved |= knob(152, 56, 158, "ATTACK", s.attack, pal::aqua, def.attack);
-		moved |= knob(152, 84, 158, "PLUCK", s.pluck, pal::lemon, def.pluck);
-		moved |= knob(152, 112, 158, "RELEASE", s.release, pal::pink, def.release);
-		moved |= knob(152, 140, 158, "VIBRATO", s.vibrato, pal::mint, def.vibrato);
+		moved |= knob(152, 75, 158, "ATTACK", s.attack, pal::aqua, def.attack);
+		moved |= knob(152, 98, 158, "PLUCK", s.pluck, pal::lemon, def.pluck);
+		moved |= knob(152, 121, 158, "RELEASE", s.release, pal::pink, def.release);
+		moved |= knob(152, 144, 158, "VIBRATO", s.vibrato, pal::mint, def.vibrato);
 		// one-octave keyboard to try the sound with, sliding allowed
 		static const uint8_t white[] = {0, 2, 4, 5, 7, 9, 11}, black[] = {1, 3, 0, 6, 8, 10};
 		const int px = 9, py = 169, kw = 43, kh = 45, bw = 24, bh = 27;
@@ -608,9 +615,8 @@ void App::drawSong() {
 		int to = (songScroll + row) * 8 + col;
 		if (to >= proj.songLen) to = proj.songLen - 1;
 		if (to != songDrag) {
-			const uint8_t part = proj.song[songDrag];
-			for (int dir = to > songDrag ? 1 : -1; songDrag != to; songDrag += dir) proj.song[songDrag] = proj.song[songDrag + dir];
-			proj.song[to] = part;
+			proj.movePart(songDrag, to);
+			songDrag = to;
 			editedHead();
 		}
 		songCursor = songDrag;
@@ -634,10 +640,19 @@ void App::drawSong() {
 			textC(x + 17, y + 6, b, pal::ink);
 			for (int k = 0; k < proj.patterns[p].bars; k++) gfx::rect(x + 9 + k * 4, y + 17, 3, 3, pal::ink); // length in bars
 		}
+		if (const int bits = plus ? 0 : proj.partOf(i)) { // what the song does with it, in miniature
+			if (bits & PART_TRACKS) // the tracks that play, and gaps for those that don't
+				for (int t = 0, w = 27 / proj.tracks(); t < proj.tracks(); t++) if (!(bits >> t & 1)) gfx::rect(x + 3 + t * w, y + 2, w - 1, 2, pal::ink);
+			for (int k = 0; k < 3; k++) {
+				if (bits & PART_FADE_IN) gfx::rect(x + 3 + k * 2, y + 14 - k * 2, 2, 2 + k * 2, pal::ink);
+				if (bits & PART_FADE_OUT) gfx::rect(x + 28 - k * 2, y + 14 - k * 2, 2, 2 + k * 2, pal::ink);
+			}
+			if (bits & PART_FILL) { gfx::rect(x + 26, y + 17, 4, 4, pal::ink); gfx::rect(x + 27, y + 18, 2, 2, pal::coral); }
+		}
 		if (here) gfx::rect(x + 3, y + 2, 27, 2, pal::coral);
 		if (hit && touchStarted()) {
 			songCursor = i;
-			if (plus) { proj.arrange(); proj.song[proj.songLen++] = view; editedHead(); songCursor = i + 1; }
+			if (plus) { proj.arrange(); proj.insertPart(proj.songLen, view); editedHead(); songCursor = i + 1; }
 			else {
 				selectPattern(p);
 				songPress = i;
@@ -674,30 +689,30 @@ void App::drawSong() {
 		text(10, 168, b, pal::inkSoft);
 	}
 	Style st = on ? Normal : Dim;
-	if (button(8, 182, 26, 28, pal::lemon, "<", -1, st) && on && proj.slot(songCursor) > 0) {
+	if (button(8, 182, 24, 28, pal::lemon, "<", -1, st) && on && proj.slot(songCursor) > 0) {
 		proj.arrange();
 		selectPattern(--proj.song[songCursor]);
 		editedHead();
 	}
-	if (button(37, 182, 26, 28, pal::lemon, ">", -1, st) && on && proj.slot(songCursor) + 1 < proj.patternCount) {
+	if (button(35, 182, 24, 28, pal::lemon, ">", -1, st) && on && proj.slot(songCursor) + 1 < proj.patternCount) {
 		proj.arrange();
 		selectPattern(++proj.song[songCursor]);
 		editedHead();
 	}
-	if (button(67, 182, 78, 28, pal::mint, "DUPLICATE", -1, on && !full ? Normal : Dim) && on && !full) {
+	if (button(63, 182, 42, 28, pal::mint, "COPY", -1, on && !full ? Normal : Dim) && on && !full) {
 		proj.arrange();
-		memmove(proj.song + songCursor + 1, proj.song + songCursor, proj.songLen - songCursor);
-		proj.songLen++;
-		songCursor++;
+		const uint16_t bits = proj.part[songCursor];
+		proj.insertPart(songCursor + 1, proj.song[songCursor]);
+		proj.part[++songCursor] = bits;
 		editedHead();
 	}
-	if (button(149, 182, 60, 28, pal::pink, "REMOVE", -1, on && n > 1 ? Normal : Dim) && on && n > 1) {
+	if (button(108, 182, 50, 28, pal::pink, "REMOVE", -1, on && n > 1 ? Normal : Dim) && on && n > 1) {
 		proj.arrange();
-		memmove(proj.song + songCursor, proj.song + songCursor + 1, proj.songLen - songCursor - 1);
-		proj.songLen--;
+		proj.removePart(songCursor);
 		editedHead();
 	}
-	if (button(213, 182, 99, 28, pal::coral, "PLAY HERE", S_PLAY)) playSongFrom(on ? songCursor : 0);
+	if (button(161, 182, 74, 28, pal::aqua, "EDIT PART", -1, st) && on) openMenu(Page::Part);
+	if (button(238, 182, 74, 28, pal::coral, "PLAY", S_PLAY)) playSongFrom(on ? songCursor : 0);
 }
 
 // ---------------------------------------------------------------- buttons
@@ -742,7 +757,7 @@ void App::studioKeys(uint32_t down, uint32_t rep, uint32_t heldKeys) {
 		}
 		if (down & key::A) {
 			if (songCursor < n) tab = Tab::Edit; // open the part you are on
-			else if (n < MAX_SLOTS) { proj.arrange(); proj.song[proj.songLen++] = view; songCursor++; editedHead(); }
+			else if (n < MAX_SLOTS) { proj.arrange(); proj.insertPart(proj.songLen, view); songCursor++; editedHead(); }
 		}
 		return;
 	}

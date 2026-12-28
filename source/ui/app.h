@@ -29,9 +29,9 @@ constexpr Color patternColor(int i) {
 
 enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link, Update, Rescue };
 enum class Tab { Jam, Edit, Sound, Mixer, Song };
-enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export, Details }; // overlay pages
-enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift, LessonUnsaved };
-enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Pick, RenamePick, ArtistPick, Relist, Lesson, Rescue, Restart, Quit };
+enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export, Details, Part }; // overlay pages
+enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift, LessonUnsaved, DeleteSound };
+enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Pick, RenamePick, ArtistPick, Relist, Lesson, Rescue, Restart, SaveSound, Quit };
 // The guided first song, one step after the other.
 enum class Lesson { Off, Kick, Play, Snare, Hats, ChordTab, Chords, LeadTab, Melody, Finale };
 struct Box { int x, y, w, h; };
@@ -46,6 +46,8 @@ struct Settings {
 };
 
 void tidyName(const char* from, char (&to)[NAME_LEN + 1]); // only what the pixel font can show, trimmed
+
+struct MySound { char name[LABEL_LEN + 1]; SynthSound sound; Filter filter; };
 
 class App {
 public:
@@ -71,7 +73,23 @@ private:
 	void drawTools();
 	void drawSound();
 	void drawScaleKeys();
+	// --- filter.cpp: the filter, drawn sweeps, drum kits, your own sounds, and what the song does with each part
+	void drawFilter();
+	void drawSweep();
+	void sweepShape(int kind); // rise, fall, wave, clear
+	void sweepLive(float cx);
+	void sweepRest();
+	void pickKit(int k);
+	void loadSounds();
+	bool writeSounds();
+	void saveSound(const char* name);
+	void pickSound(int i);
+	void drawPart();
+	void partKeys(uint32_t down, int dx, int dy);
+	void partToggle(int what);
+	void partTurn(int by);
 	void soundMoved();
+	static bool knob(int x, int y, int w, const char* name, uint8_t& p, Color c, int def);
 	void drawMixer();
 	void drawSong();
 	void studioKeys(uint32_t down, uint32_t repeat, uint32_t held);
@@ -225,7 +243,7 @@ private:
 	void drawTranspose();
 	void setTranspose(int by);
 	void shiftOctave(int dir);
-	void pickPreset(int p);
+	void pickPreset(int p, const MySound* own = nullptr);
 	void removeTrack();
 	void openMenu(Page p);
 	void closePage(); // back to the menu, or out if the page was opened from the title
@@ -316,6 +334,14 @@ private:
 	int pitchOf[SYNTHS] = {}, lowOf[SYNTHS] = {};
 	uint8_t rows[NOTE_MAX - NOTE_MIN + 1] = {};
 	int rowCount = 0;
+	bool filterView = false;  // the SOUND tab shows the filter
+	int sweepAt = -1, sweepTo = 0, waves = 0; // the last step drawn and its value; how fast the ready-made wave is
+	int liveTrack = -1, liveSent = -1, liveStep = -1; // a sweep played with the Circle Pad
+	int kitBeat = 0;          // a few hits to introduce a new kit
+	static constexpr int SOUNDS = 16;
+	MySound sounds[SOUNDS] = {};
+	int soundCount = 0, soundAt = 0;
+	bool bank = false, erasing = false; // the instrument page shows your own sounds; tapping one deletes it
 	bool adding = false;      // the instrument page adds a track instead of changing one
 	int moved = 0, movedRoot = 0; // the transpose page: semitones so far, and the root it opened with
 	uint32_t jumped = 0;
@@ -395,7 +421,7 @@ private:
 	Finger fingers[1 + DRUMS] = {}; // the touch screen, then the buttons
 	Take takes[TAKES];
 	int takeCount = 0;
-	bool recording = false, jamClick = true, jamSlide = false, jamQuick = false;
+	bool recording = false, jamClick = true, jamSlide = false, jamQuick = false, jamSwept = false;
 	float jamFeel = 10;               // how early this player taps, in ms
 	static constexpr int HITS = 16;
 	struct { float at, perMs; } hits[HITS] = {}; // the latest, by their place in a pair of steps

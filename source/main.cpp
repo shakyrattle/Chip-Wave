@@ -53,6 +53,9 @@ int main(int argc, char** argv) {
 		hidTouchRead(&t);
 		in.tx = t.px;
 		in.ty = t.py;
+		circlePosition c;
+		hidCircleRead(&c);
+		in.cx = c.dx < -154 ? -1 : c.dx > 154 ? 1 : c.dx / 154.0f;
 
 		app.update(in);
 		gfx::begin();

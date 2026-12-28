@@ -3,12 +3,24 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.17
+
+- **Every track has a filter now:** cutoff, resonance and bite, next to TONE in the SOUND tab. Draw how it moves over a
+  pattern with the stylus, or tap RISE, FALL or WAVE.
+- **Sweep it live with the Circle Pad:** push it left or right in JAM. While recording, the sweep is kept with your notes.
+- **Five drum kits, one tap apart:** CLASSIC, BREAKS, HOUSE, LO-FI and ARCADE, in the SOUND tab of the drums. Your beat
+  stays the same.
+- **Keep your own sounds for any song:** tap an instrument's name in the SOUND tab, then MY SOUNDS. There is room for 16.
+- **EDIT PART in the SONG tab:** choose which tracks play in each part, fade it in or out, or add a drum fill that leads
+  into the next one. A few patterns are now enough for a whole song.
+- **New demo songs:** find them in MY PROJECTS, under DEMOS.
+- WAV exports include all of this. MIDI files carry the filter and fades as controllers 74 and 11.
+- Songs saved with 0.17 don't open in earlier versions, so a friend you send one to needs 0.17 too. Your older songs open
+  as always.
+
 ## 0.16
 
-- **Seven new demo songs:** find them in MY PROJECTS, under DEMOS. Listen, open them and see how they are made.
-- **Jungle, jazz, rave, house and UK garage:** JUNGLE COMET chops up a fast break, LUCKY SEVENS swings through a casino,
-  LASER WAREHOUSE squelches, ROOFTOP SUNDAY takes it easy and LAST NIGHT BUS skips along.
-- **More glossy blue skies:** DOLPHIN PLAZA and DANDELION WIFI join BLUE SKY AQUARIUM.
+- **Seven new demo songs:** find them in MY PROJECTS, under DEMOS.
 - **The tempo is changed in the studio only:** in MY PROJECTS you can see it, but no longer change it by accident.
 
 ## 0.15

@@ -20,6 +20,7 @@ void App::openMenu(Page p) {
 		movedRoot = proj.root;
 		jumped = 0;
 	}
+	if (p == Page::Instruments) erasing = bank = false;
 	if (p == Page::Instruments) focus = adding ? 0 : proj.synth[track - 1].kind;
 	if (p == Page::Patterns) { focus = view; scroll = view / 8 > 3 ? view / 8 - 3 : 0; }
 	else cardOk = storage::ready();
@@ -51,7 +52,7 @@ void App::ask(Ask a) {
 void App::answer(bool yes) {
 	if (asking == Ask::OpenGift) { menuOpen = false; if (yes) openGift(); return; }
 	page = askFrom;
-	focus = asking == Ask::DeletePattern ? view : asking == Ask::DeleteFile ? 3 : asking == Ask::RemoveTrack ? proj.synth[track - 1].kind : 0;
+	focus = asking == Ask::DeletePattern ? view : asking == Ask::DeleteFile ? 3 : asking == Ask::DeleteSound ? soundAt : asking == Ask::RemoveTrack ? proj.synth[track - 1].kind : 0;
 	if (!yes) return;
 	switch (asking) {
 	case Ask::NewUnsaved: todo = Todo::NewProject; break;
@@ -61,6 +62,13 @@ void App::answer(bool yes) {
 	case Ask::DeleteFile: todo = Todo::DeleteFile; break;
 	case Ask::RemoveTrack: removeTrack(); break;
 	case Ask::OpenGift: break;
+	case Ask::DeleteSound:
+		for (int i = soundAt; i + 1 < soundCount; i++) sounds[i] = sounds[i + 1];
+		soundCount--;
+		erasing = false;
+		if (writeSounds()) toast("SOUND DELETED", pal::mint);
+		else toast("NO SD CARD - GONE UNTIL YOU QUIT", pal::peach);
+		break;
 	case Ask::LessonUnsaved: todo = Todo::Lesson; break;
 	case Ask::DeletePattern: {
 		int gone = view;
@@ -124,7 +132,10 @@ void App::menuKeys(uint32_t down, uint32_t rep) {
 		break;
 	case Page::Transpose: if (dx + dy * -12) setTranspose(moved + dx - dy * 12); break;
 	case Page::Generate: generatorKeys(down, dx, dy); break;
+	case Page::Part: partKeys(down, dx, dy); break;
 	case Page::Instruments:
+		if (down & key::Y) { bank ^= 1; erasing = false; focus = 0; }
+		if ((down & key::X) && bank && soundCount) erasing ^= 1;
 		if (dx || dy) focus = (focus + dx + dy * 4 + PRESETS) % PRESETS;
 		break;
 	case Page::Help:
@@ -380,7 +391,14 @@ void App::drawTranspose() {
 }
 
 // ---------------------------------------------------------------- instruments
-void App::pickPreset(int k) {
+void App::pickPreset(int k, const MySound* own) {
+	auto dress = [&] { // in a sound of your own, or back in a plain one
+		const int t = track - 1;
+		if (own) { proj.synth[t] = own->sound; proj.filter[track] = own->filter; }
+		else if (proj.label[t][0]) proj.filter[track] = FILTER_OPEN;
+		memset(proj.label[t], 0, sizeof proj.label[t]);
+		if (own) strcpy(proj.label[t], own->name);
+	};
 	if (adding) {
 		if (proj.synths >= SYNTHS) return;
 		if (held.mode != Grab::None) drop();
@@ -389,6 +407,7 @@ void App::pickPreset(int k) {
 		allDirty = touched();
 		forgetHistory(); // older snapshots know nothing about this track
 		track = proj.synths;
+		dress();
 		rowCount = 0;
 		frameNotes();
 		selectTrack(track);
@@ -396,6 +415,7 @@ void App::pickPreset(int k) {
 		toast("NEW TRACK ADDED", pal::mint);
 	} else {
 		proj.synth[track - 1] = PRESET[k].sound;
+		dress();
 		editedHead();
 	}
 	if (now.state != Play::Playing) hearNote(pitch());
@@ -414,21 +434,47 @@ void App::removeTrack() {
 
 void App::drawInstruments() {
 	const int current = track == T_DRUMS ? 0 : track - 1; // still drawn while sliding away, when any track may be selected
-	title(adding ? "ADD INSTRUMENT" : "INSTRUMENT", adding ? pal::mint : TRACK_COLOR[1 + current]);
+	title(erasing ? "DELETE WHICH ONE?" : bank ? "MY SOUNDS" : adding ? "ADD INSTRUMENT" : "INSTRUMENT", adding ? pal::mint : TRACK_COLOR[1 + current]);
 	card(6, 38, 308, 162, pal::paper, pal::inkSoft);
 	const bool act = activate;
 	activate = false;
 	for (int i = 0; i < PRESETS; i++) {
 		int x = 13 + i % 4 * 74, y = 45 + i / 4 * 38;
-		bool sel = !adding && proj.synth[current].kind == i, hit = button(x, y, 71, 32, sel ? pal::lemon : pal::paper, nullptr, -1, sel ? Selected : Normal, keysLast && focus == i);
+		if (bank) {
+			const bool mine = i < soundCount, save = i == soundCount && !adding && !erasing;
+			const bool sel = mine && !adding && !strcmp(proj.label[current], sounds[i].name);
+			if (!mine && !save) { // still free
+				if (!soundCount && i > 3) continue; // the advice goes here
+				blob(x + 2, y + 2, 67, 28, 3, pal::mist);
+				if (keysLast && focus == i) focusRing(x, y, 71, 32);
+				continue;
+			}
+			const bool hit = button(x, y, 71, 32, save ? pal::mint : erasing ? pal::pink : sel ? pal::lemon : pal::paper, nullptr, -1, sel ? Selected : Normal, keysLast && focus == i);
+			const int sink = startedIn(x, y, 71, 32) ? 2 : 0;
+			if (save) { textC(x + 35.5f, y + 7 + sink, "+", pal::ink); textC(x + 35.5f, y + 19 + sink, "SAVE THIS", pal::ink); }
+			else { icon(erasing ? S_TRASH : Spr(S_SQUARE + sounds[i].sound.wave), x + 35.5f, y + 10 + sink, pal::inkSoft); textC(x + 35.5f, y + 20 + sink, sounds[i].name, pal::ink); }
+			if (!hit && !(act && focus == i)) continue;
+			focus = i;
+			if (save) todo = Todo::SaveSound;
+			else if (erasing) { soundAt = i; ask(Ask::DeleteSound); }
+			else pickSound(i);
+			return;
+		}
+		bool sel = !adding && proj.synth[current].kind == i && !proj.label[current][0], hit = button(x, y, 71, 32, sel ? pal::lemon : pal::paper, nullptr, -1, sel ? Selected : Normal, keysLast && focus == i);
 		int sink = startedIn(x, y, 71, 32) ? 2 : 0;
 		icon(Spr(S_SQUARE + PRESET[i].sound.wave), x + 35.5f, y + 10 + sink, pal::inkSoft);
 		textC(x + 35.5f, y + 20 + sink, PRESET[i].name, pal::ink);
 		if (hit || (act && focus == i)) { focus = i; pickPreset(i); return; }
 	}
-	if (button(adding ? 110 : 40, 208, 100, 25, pal::paper, adding ? "BACK" : "DONE")) closePage();
+	if (bank && !soundCount) textC(160, 120, adding ? "SAVE A SOUND FROM ANOTHER TRACK FIRST" : "KEEP THE SOUND OF THIS TRACK FOR ANY SONG", pal::inkSoft);
+	if (button(6, 208, 92, 25, pal::paper, adding ? "BACK" : "DONE")) { closePage(); return; }
+	if (button(102, 208, 100, 25, bank ? pal::paper : pal::aqua, bank ? "PRESETS" : "MY SOUNDS", S_LEAD)) { bank ^= 1; erasing = false; focus = 0; return; }
+	if (bank) {
+		if (button(206, 208, 108, 25, erasing ? pal::lemon : pal::pink, erasing ? "KEEP THEM" : "DELETE", S_TRASH, soundCount ? Normal : Dim) && soundCount) erasing ^= 1;
+		return;
+	}
 	bool can = proj.synths > 1;
-	if (!adding && button(150, 208, 130, 25, pal::pink, "REMOVE TRACK", S_TRASH, can ? Normal : Dim) && can) ask(Ask::RemoveTrack);
+	if (!adding && button(206, 208, 108, 25, pal::pink, "REMOVE TRACK", S_TRASH, can ? Normal : Dim) && can) ask(Ask::RemoveTrack);
 }
 
 void App::drawMenu() {
@@ -482,6 +528,7 @@ void App::drawMenu() {
 	case Page::Transpose: drawTranspose(); break;
 	case Page::Generate: drawGenerator(); break;
 	case Page::Instruments: activate = act; drawInstruments(); break;
+	case Page::Part: activate = act; drawPart(); break;
 	case Page::Help: {
 		static const char* titles[HELP_PAGES] = {"BUTTONS", "TOUCH", "MAKING A SONG", "TIPS"};
 		title(titles[helpPage], pal::peach);
@@ -533,6 +580,7 @@ void App::drawMenu() {
 			{"REMOVE THIS TRACK?", "ITS NOTES GO FROM EVERY PATTERN. NO UNDO.", "REMOVE"},
 			{"OPEN THE NEW SONG?", "YOUR OWN UNSAVED CHANGES WILL BE LOST.", "OPEN IT"},
 			{"START THE LESSON?", "YOUR UNSAVED CHANGES WILL BE LOST.", "START"},
+			{"DELETE THIS SOUND?", "SONGS THAT USE IT KEEP THEIR OWN COPY.", "DELETE"},
 		};
 		const char* const* l = lines[int(asking)];
 		card(16, 50, 288, 134, pal::paper, pal::inkSoft, 6);

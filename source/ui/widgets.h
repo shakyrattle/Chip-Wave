@@ -13,6 +13,7 @@ struct Input {
 	uint32_t down = 0, repeat = 0, held = 0;
 	bool touching = false;
 	int tx = 0, ty = 0;
+	float cx = 0; // Circle Pad, -1 left to 1 right
 };
 
 namespace ui {

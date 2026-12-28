@@ -44,6 +44,7 @@ void App::start() {
 	}
 	if (!storage::lastName(lastFile)) lastFile[0] = 0;
 	rescueReady = findRescue();
+	loadSounds();
 	projectNew(proj, "NEW SONG"); // something valid to hold while on the title screen
 	allDirty = true;
 	ui::onPress = [] { blip = true; };
@@ -273,8 +274,9 @@ const char* App::trackName(int t) {
 	static char b[4][16];
 	static int turn = 0;
 	if (t == T_DRUMS) return "DRUMS";
+	if (proj.label[t - 1][0]) return proj.label[t - 1];
 	int kind = proj.synth[t - 1].kind, same = 1;
-	for (int i = 0; i < t - 1; i++) same += proj.synth[i].kind == kind;
+	for (int i = 0; i < t - 1; i++) same += proj.synth[i].kind == kind && !proj.label[i][0];
 	if (same == 1) return PRESET[kind].name;
 	turn = (turn + 1) % 4;
 	snprintf(b[turn], sizeof b[turn], "%s %d", PRESET[kind].name, same);
@@ -445,6 +447,8 @@ void App::update(const Input& real) {
 		meter[t] = l > meter[t] ? l : meter[t] * 0.90f;
 	}
 	updateJam();
+	sweepLive(real.cx);
+	if (kitBeat && --kitBeat % 9 == 0) audio::send({Command::HitDrum, uint8_t(kitBeat == 27 ? KICK : kitBeat == 9 ? SNARE : HAT), LEVEL_MID});
 	if (lesson != Lesson::Off) updateLesson();
 	bounce = now.state == Play::Playing && now.step % bar() % proj.beatSteps() < 2 ? 1 : 0;
 	if (toastTime) toastTime--;
@@ -652,6 +656,12 @@ bool App::afterFrame() {
 		adopt();
 		enterStudio();
 		toast("FRESH START!", pal::mint);
+		break;
+	}
+	case Todo::SaveSound: {
+		char name[NAME_LEN + 1];
+		snprintf(name, sizeof name, "%s", trackName(track));
+		if (typeName(name, "Name this sound (11 letters)", false)) saveSound(name);
 		break;
 	}
 	case Todo::Lesson: cardOk = storage::ready(); beginLesson(); break;

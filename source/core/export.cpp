@@ -93,23 +93,32 @@ size_t midiEncode(const Project& p, uint8_t* out) {
 		if (!drums) t.message(0xC0 | channel, PROGRAM[p.synth[synth].kind]);
 		mixer(t, channel, p.mix[track]);
 		uint32_t at = 0;
+		int louder = 127, cutoff = 127; // what a player starts with
 		for (int slot = 0; slot < p.slots(); slot++) {
 			const Pattern& pat = p.patterns[p.slot(slot)];
+			const bool here = p.heard(slot, track);
 			for (int step = 0; step <= pat.steps(); step++) { // one extra, to end the notes that last until the bar line
 				t.now = at;
 				if (drums) {
-					for (int d = 0; d < DRUMS; d++) if (step && on && !p.drum[d].mute && pat.drums[d][step - 1]) t.message(0x89, DRUM_KEY[d], 0);
-				} else if (on) {
+					for (int d = 0; d < DRUMS; d++) if (step && on && here && !p.drum[d].mute && p.drumAt(slot, d, step - 1)) t.message(0x89, DRUM_KEY[d], 0);
+				} else if (on && here) {
 					const NoteList& l = pat.synth[synth];
 					for (int i = 0; i < l.count; i++) if (l.notes[i].start + l.notes[i].len == step) t.message(0x80 | channel, l.notes[i].pitch, 0);
 				}
 				if (step == pat.steps()) break;
+				const int bits = p.partOf(slot), steps = pat.steps(); // fades and the filter, as controllers 11 and 74
+				int loud = 127;
+				if (bits & PART_FADE_IN) loud = loud * (step + 1) / steps;
+				if (bits & PART_FADE_OUT) loud = loud * (steps - 1 - step) / steps;
+				if (loud != louder) t.message(0xB0 | channel, 11, louder = loud);
+				const int cut = pat.sweep[track][step] ? (pat.sweep[track][step] - 1) * 127 / SWEEP_MAX : p.filter[track].cutoff * 127 / PARAM_MAX;
+				if (cut != cutoff) t.message(0xB0 | channel, 74, cutoff = cut);
 				if (drums) {
 					for (int d = 0; d < DRUMS; d++) {
-						const int level = pat.drums[d][step], v = VELOCITY[level] * p.drum[d].volume / 8;
-						if (on && !p.drum[d].mute && level) t.message(0x99, DRUM_KEY[d], v < 1 ? 1 : v > 127 ? 127 : v);
+						const int level = p.drumAt(slot, d, step), v = VELOCITY[level] * p.drum[d].volume / 8;
+						if (on && here && !p.drum[d].mute && level) t.message(0x99, DRUM_KEY[d], v < 1 ? 1 : v > 127 ? 127 : v);
 					}
-				} else if (on) {
+				} else if (on && here) {
 					const NoteList& l = pat.synth[synth];
 					for (int i = 0; i < l.count; i++) if (l.notes[i].start == step) t.message(0x90 | channel, l.notes[i].pitch, VELOCITY[l.notes[i].level]);
 				}

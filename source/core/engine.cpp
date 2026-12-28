@@ -32,7 +32,8 @@ struct DrumRecipe {
 	bool metallic, thin;
 	float decayMs[2];
 };
-static constexpr DrumRecipe RECIPE[DRUMS] = {
+static constexpr DrumRecipe RECIPE[KITS][DRUMS] = {
+	{ // CLASSIC
 	/* KICK  */ {0.95f, 0.00f, {170, 430}, {38, 64}, 110, 1.0f, 0, {7000, 7000}, 0.35f, 9, false, false, {60, 750}},
 	/* SNARE */ {0.62f, 0.06f, {260, 400}, {140, 210}, 90, 0.75f, 75, {4500, 10500}, 0.75f, 0, false, false, {40, 550}},
 	/* CLAP  */ {0.62f, -.15f, {0, 0}, {0, 0}, 50, 0, 1, {5000, 11000}, 1.0f, 0, false, true, {60, 600}},
@@ -45,7 +46,67 @@ static constexpr DrumRecipe RECIPE[DRUMS] = {
 	/* SHAKER*/ {0.50f, -.35f, {0, 0}, {0, 0}, 50, 0, 1, {9000, 11000}, 1.0f, 0, false, true, {70, 420}},
 	/* RIDE  */ {0.50f, -.25f, {2300, 3600}, {2300, 3600}, 50, 0.22f, 260, {11000, 11000}, 1.0f, 0, true, false, {500, 3200}},
 	/* ZAP   */ {0.60f, 0.10f, {2200, 6000}, {70, 180}, 150, 1.0f, 0, {0, 0}, 0, 1, false, false, {80, 900}},
+	},
+	{ // BREAKS: a drummer in a small room, from an old record
+	/* KICK  */ {0.90f, 0.00f, {240, 460}, {54, 88}, 48, 1.0f, 0, {5200, 5200}, 0.50f, 16, false, false, {55, 420}},
+	/* SNARE */ {0.62f, 0.04f, {330, 480}, {185, 265}, 60, 0.85f, 105, {5200, 10800}, 0.90f, 0, false, false, {55, 480}},
+	/* CLAP  */ {0.55f, -.15f, {0, 0}, {0, 0}, 50, 0, 1, {4200, 9000}, 1.0f, 0, false, true, {70, 420}},
+	/* HAT   */ {0.62f, 0.22f, {0, 0}, {0, 0}, 50, 0, 1, {9500, 11000}, 1.0f, 0, false, true, {28, 170}},
+	/* OPEN  */ {0.55f, 0.22f, {0, 0}, {0, 0}, 50, 0, 1, {9500, 11000}, 1.0f, 0, false, true, {200, 1300}},
+	/* TOM   */ {0.80f, -.30f, {210, 420}, {95, 200}, 110, 1.0f, 0, {5000, 5000}, 0.30f, 20, false, false, {90, 560}},
+	/* BELL  */ {0.45f, 0.25f, {500, 860}, {500, 860}, 50, 0.8f, 0, {0, 0}, 0, 1, false, false, {60, 500}},
+	/* CRASH */ {0.46f, -.20f, {0, 0}, {0, 0}, 50, 0, 1, {7000, 10500}, 1.2f, 0, false, true, {300, 2200}},
+	/* RIM   */ {0.70f, 0.20f, {900, 1700}, {600, 1100}, 18, 1.0f, 0, {7000, 7000}, 0.9f, 12, false, false, {30, 190}},
+	/* SHAKER*/ {0.48f, -.35f, {0, 0}, {0, 0}, 50, 0, 1, {7500, 10500}, 1.0f, 0, false, true, {60, 340}},
+	/* RIDE  */ {0.62f, -.25f, {1500, 2600}, {1500, 2600}, 50, 0.30f, 170, {10000, 11000}, 1.0f, 0, true, false, {320, 2200}},
+	/* ZAP   */ {0.55f, 0.10f, {1400, 4200}, {90, 220}, 240, 1.0f, 0, {0, 0}, 0, 1, false, false, {140, 1100}},
+	},
+	{ // HOUSE: the drum machine in the corner of the club
+	/* KICK  */ {1.00f, 0.00f, {210, 400}, {42, 60}, 62, 1.0f, 0, {9000, 9000}, 0.45f, 5, false, false, {150, 900}},
+	/* SNARE */ {0.58f, 0.06f, {230, 340}, {165, 230}, 40, 0.65f, 95, {6000, 11000}, 0.80f, 0, false, false, {70, 520}},
+	/* CLAP  */ {0.78f, -.08f, {0, 0}, {0, 0}, 50, 0, 1, {4000, 9500}, 1.0f, 0, false, true, {110, 760}},
+	/* HAT   */ {1.10f, 0.25f, {0, 0}, {0, 0}, 50, 0, 1, {11000, 11000}, 1.4f, 0, true, false, {35, 200}},
+	/* OPEN  */ {1.05f, 0.25f, {0, 0}, {0, 0}, 50, 0, 1, {11000, 11000}, 1.4f, 0, true, false, {190, 1300}},
+	/* TOM   */ {0.80f, -.30f, {150, 330}, {62, 140}, 130, 1.0f, 0, {5000, 5000}, 0.10f, 8, false, false, {130, 800}},
+	/* BELL  */ {0.50f, 0.25f, {540, 900}, {540, 900}, 50, 0.8f, 0, {0, 0}, 0, 1, false, false, {80, 620}},
+	/* CRASH */ {0.42f, -.20f, {0, 0}, {0, 0}, 50, 0, 1, {9000, 11000}, 1.2f, 0, false, true, {450, 2900}},
+	/* RIM   */ {0.72f, 0.20f, {1900, 3000}, {1500, 2300}, 9, 1.0f, 0, {9000, 9000}, 0.4f, 4, false, false, {22, 150}},
+	/* SHAKER*/ {0.52f, -.35f, {0, 0}, {0, 0}, 50, 0, 1, {10000, 11000}, 1.0f, 0, false, true, {55, 330}},
+	/* RIDE  */ {0.60f, -.25f, {3000, 4400}, {3000, 4400}, 50, 0.16f, 200, {11000, 11000}, 1.0f, 0, true, false, {380, 2600}},
+	/* ZAP   */ {0.55f, 0.10f, {900, 2600}, {60, 140}, 90, 1.0f, 0, {0, 0}, 0, 1, false, false, {120, 900}},
+	},
+	{ // LO-FI: the same tape, played a thousand times
+	/* KICK  */ {1.05f, 0.00f, {130, 270}, {40, 62}, 90, 1.0f, 0, {4000, 4000}, 0.20f, 14, false, false, {80, 620}},
+	/* SNARE */ {0.75f, 0.04f, {210, 320}, {130, 190}, 80, 0.70f, 90, {3000, 7000}, 0.85f, 0, false, false, {60, 430}},
+	/* CLAP  */ {0.80f, -.12f, {0, 0}, {0, 0}, 50, 0, 1, {3000, 7000}, 1.0f, 0, false, true, {70, 440}},
+	/* HAT   */ {0.95f, 0.20f, {0, 0}, {0, 0}, 50, 0, 1, {6500, 10000}, 1.0f, 0, false, true, {28, 160}},
+	/* OPEN  */ {0.80f, 0.20f, {0, 0}, {0, 0}, 50, 0, 1, {6500, 10000}, 1.0f, 0, false, true, {180, 1000}},
+	/* TOM   */ {0.90f, -.25f, {150, 300}, {70, 150}, 140, 1.0f, 0, {4000, 4000}, 0.20f, 16, false, false, {90, 560}},
+	/* BELL  */ {0.55f, 0.20f, {380, 640}, {380, 640}, 50, 0.8f, 0, {0, 0}, 0, 1, false, false, {60, 460}},
+	/* CRASH */ {0.65f, -.20f, {0, 0}, {0, 0}, 50, 0, 1, {5000, 8000}, 1.2f, 0, false, true, {260, 1700}},
+	/* RIM   */ {0.90f, 0.15f, {900, 1500}, {620, 1000}, 16, 1.0f, 0, {5000, 5000}, 0.6f, 9, false, false, {25, 160}},
+	/* SHAKER*/ {0.75f, -.30f, {0, 0}, {0, 0}, 50, 0, 1, {6000, 9000}, 1.0f, 0, false, true, {60, 330}},
+	/* RIDE  */ {0.80f, -.20f, {1300, 2200}, {1300, 2200}, 50, 0.24f, 200, {9000, 9000}, 1.0f, 0, true, false, {300, 1900}},
+	/* ZAP   */ {0.70f, 0.10f, {1200, 3000}, {60, 150}, 170, 1.0f, 0, {0, 0}, 0, 1, false, false, {90, 700}},
+	},
+	{ // ARCADE: square waves and static, one coin per play
+	/* KICK  */ {0.80f, 0.00f, {420, 900}, {48, 84}, 38, 0.9f, 0, {0, 0}, 0, 1, false, false, {60, 420}},
+	/* SNARE */ {0.60f, 0.06f, {520, 840}, {180, 300}, 24, 0.45f, 40, {3200, 9000}, 0.9f, 0, false, false, {45, 420}},
+	/* CLAP  */ {0.50f, -.15f, {0, 0}, {0, 0}, 50, 0, 1, {6500, 11000}, 1.0f, 0, false, false, {50, 380}},
+	/* HAT   */ {0.42f, 0.30f, {0, 0}, {0, 0}, 50, 0, 1, {11000, 11000}, 1.0f, 0, false, true, {18, 110}},
+	/* OPEN  */ {0.40f, 0.30f, {0, 0}, {0, 0}, 50, 0, 1, {11000, 11000}, 1.0f, 0, false, true, {130, 800}},
+	/* TOM   */ {0.60f, -.30f, {520, 980}, {110, 260}, 70, 0.9f, 0, {0, 0}, 0, 1, false, false, {80, 520}},
+	/* BELL  */ {0.45f, 0.25f, {980, 1800}, {980, 1800}, 50, 0.8f, 0, {0, 0}, 0, 1, false, false, {90, 700}},
+	/* CRASH */ {0.42f, -.20f, {0, 0}, {0, 0}, 50, 0, 1, {4500, 9000}, 1.1f, 0, false, false, {260, 1700}},
+	/* RIM   */ {0.50f, 0.20f, {2400, 4000}, {1800, 3000}, 10, 0.9f, 0, {0, 0}, 0, 1, false, false, {20, 120}},
+	/* SHAKER*/ {0.36f, -.35f, {0, 0}, {0, 0}, 50, 0, 1, {11000, 11000}, 1.0f, 0, false, true, {45, 240}},
+	/* RIDE  */ {0.34f, -.25f, {3200, 4800}, {3200, 4800}, 50, 0.5f, 90, {11000, 11000}, 0.8f, 0, false, true, {240, 1500}},
+	/* ZAP   */ {0.50f, 0.10f, {3000, 7500}, {90, 240}, 110, 0.9f, 0, {0, 0}, 0, 1, false, false, {90, 800}},
+	},
 };
+// What the whole kit goes through: square bodies, samples held (a rough, low sample rate), a low-pass, saturation.
+struct KitTone { bool square; int hold; float dull, drive; };
+static constexpr KitTone KIT[KITS] = {{false, 1, 1, 1}, {false, 1, 0.78f, 1.7f}, {false, 1, 1, 1.25f}, {false, 2, 0.42f, 1.5f}, {true, 1, 1, 1}};
 
 Engine::Engine() {
 	projectNew(proj, "");
@@ -79,6 +140,7 @@ void Engine::start(bool song, int at) {
 	} else {
 		pattern = queued = at < proj.patternCount ? at : 0;
 	}
+	fade = song ? fadeNow() : 1;
 	step = upcoming = lead = leadLeft = 0;
 	clock = stepLen = STEP_CLOCK; // fire step 1 on the very first sample
 	state = Play::Playing;
@@ -126,6 +188,9 @@ void Engine::command(const Command& c) {
 		for (auto& v : voices)
 			if (v.active && v.live && v.track == c.a && v.pitch == c.b) { v.gate = 0; v.live = false; }
 		break;
+	case Command::Sweep:
+		if (c.a < TRACKS) filters[c.a].live = c.c ? c.b / 25.0f : -1;
+		break;
 	case Command::Blip:
 		clk = {0, noteInc[c.a & 127], 0.13f, decay(70)};
 		break;
@@ -134,7 +199,7 @@ void Engine::command(const Command& c) {
 
 void Engine::hitDrum(int d, int level) {
 	const DrumSound& s = proj.drum[d];
-	const DrumRecipe& r = RECIPE[d];
+	const DrumRecipe& r = RECIPE[proj.kit][d];
 	drumHits[d]++;
 	trackHits[T_DRUMS]++;
 	float t = s.tone / float(PARAM_MAX), vol = s.volume / float(PARAM_MAX);
@@ -165,6 +230,7 @@ void Engine::hitNote(int synth, int pitch, int level, int gate, bool live, bool 
 	static const uint16_t releaseMs[] = {25, 50, 90, 140, 210, 300, 430, 620, 900, 1300, 2000};
 	static const uint16_t pluckMs[] = {0, 6000, 3600, 2400, 1600, 1100, 750, 500, 330, 210, 130};
 	trackHits[1 + synth]++;
+	if (!slide) filters[1 + synth].bite = 0.4f + level * 0.2f; // a slide leaves the filter where it is
 	// Pick a free voice, else the same note, else the oldest released one, else the oldest.
 	SynthVoice* best = nullptr;
 	uint32_t bestScore = 0;
@@ -212,7 +278,7 @@ void Engine::hitNote(int synth, int pitch, int level, int gate, bool live, bool 
 
 float Engine::drum(int d) {
 	DrumVoice& v = drums[d];
-	const DrumRecipe& r = RECIPE[d];
+	const DrumRecipe& r = RECIPE[proj.kit][d];
 	float out = 0;
 	if (v.body > SILENT) {
 		v.freq = v.freqEnd + (v.freq - v.freqEnd) * v.freqMul;
@@ -221,7 +287,7 @@ float Engine::drum(int d) {
 		if (d == BELL) { // two clashing squares
 			v.phase2 += inc + inc / 2 - inc / 64;
 			out = ((v.phase >> 31 ? 0.5f : -0.5f) + (v.phase2 >> 31 ? 0.5f : -0.5f)) * v.body;
-		} else out = chipTriangle(v.phase) * v.body;
+		} else out = (KIT[proj.kit].square ? v.phase >> 31 ? 0.55f : -0.55f : chipTriangle(v.phase)) * v.body;
 		v.body *= v.bodyMul;
 	}
 	if (v.noise > SILENT) {
@@ -334,11 +400,14 @@ void Engine::nextStep() {
 		for (int i = 0; i < len; i++) units += proj.stepUnits((step + i) % bar);
 		return (units - 2) * (SAMPLE_RATE * 3) / (proj.bpm * 4);
 	};
-	if (proj.audible(T_DRUMS))
-		for (int d = 0; d < DRUMS; d++)
-			if (p.drums[d][step] && !proj.drum[d].mute) hitDrum(d, p.drums[d][step]);
+	auto heard = [&](int t) { return songMode ? proj.heard(slot, t) : proj.audible(t); };
+	if (heard(T_DRUMS))
+		for (int d = 0; d < DRUMS; d++) {
+			const int level = songMode ? proj.drumAt(slot, d, step) : p.drums[d][step];
+			if (level && !proj.drum[d].mute) hitDrum(d, level);
+		}
 	for (int t = 0; t < proj.synths; t++) {
-		if (!proj.audible(1 + t)) continue;
+		if (!heard(1 + t)) continue;
 		const NoteList& l = p.synth[t];
 		bool first = true;
 		for (int i = 0; i < l.count; i++) {
@@ -350,6 +419,62 @@ void Engine::nextStep() {
 		}
 	}
 	if (metronome && step % bar % proj.beatSteps() == 0) clk = {0, hz(step % bar ? 1100 : 1650), 0.22f, 0.9955f};
+}
+
+float Engine::fadeNow() const { // the volume of the song at this moment
+	const int bits = proj.partOf(slot);
+	if (!(bits & (PART_FADE_IN | PART_FADE_OUT))) return 1;
+	const int steps = proj.patterns[proj.slot(slot) < proj.patternCount ? proj.slot(slot) : 0].steps();
+	const float at = (step + (clock < stepLen ? float(clock) / stepLen : 1)) / steps;
+	float v = 1;
+	if (bits & PART_FADE_IN) v *= at;
+	if (bits & PART_FADE_OUT) v *= 1 - at;
+	return v < 0 ? 0 : v * (2 - v) * v; // ears notice the quiet end more
+}
+void Engine::moveFilters() {
+	const bool rolling = state != Play::Stopped && pattern < proj.patternCount && !lead;
+	const Pattern& p = proj.patterns[rolling ? pattern : 0];
+	const float along = clock < stepLen ? float(clock) / stepLen : 1;
+	for (int t = 0; t < TRACKS; t++) {
+		TrackFilter& f = filters[t];
+		const Filter& k = proj.filter[t];
+		float want = k.cutoff;
+		if (f.live >= 0) want = f.live;
+		else if (rolling) { // from one drawn step towards the next
+			const int next = step + 1 < p.steps() ? step + 1 : step, a = p.sweep[t][step], b = p.sweep[t][next];
+			if (a || b) {
+				const float from = a ? (a - 1) * 0.25f : k.cutoff, to = b ? (b - 1) * 0.25f : from;
+				want = from + (to - from) * along;
+			}
+		}
+		if (t && k.bite) want += f.bite * k.bite * 0.75f;
+		f.bite = f.bite < 0.001f ? 0 : f.bite * 0.9905f; // a third of a second
+		if (want > PARAM_MAX) want = PARAM_MAX;
+		f.at = fabsf(want - f.at) < 0.004f ? want : f.at + (want - f.at) * 0.3f;
+		const float open = (PARAM_MAX - f.at) * 2.5f; // the last bit of the way fades the filter out altogether
+		if (open < 0.02f) {
+			f.wet = 0;
+			f.setAt = -1;
+			f.s1[0] = f.s1[1] = f.s2[0] = f.s2[1] = 0;
+			continue;
+		}
+		for (int i = 0; i < 2; i++) { // the console's processor is slow with tiny numbers
+			if (fabsf(f.s1[i]) < 0.00002f) f.s1[i] = 0;
+			if (fabsf(f.s2[i]) < 0.00002f) f.s2[i] = 0;
+		}
+		if (f.at == f.setAt && k.reso == f.setReso) continue; // resting: nothing to work out
+		f.setAt = f.at;
+		f.setReso = k.reso;
+		f.wet = open < 1 ? open : 1;
+		const float reso = k.reso / float(PARAM_MAX), g = tanf(3.14159f / SR * 70 * powf(125, f.at / PARAM_MAX)); // 70 Hz to 8.7 kHz
+		const float damp = 1.6f - 1.42f * sqrtf(reso);
+		f.a1 = 1 / (1 + g * (g + damp));
+		f.a2 = g * f.a1;
+		f.a3 = g * f.a2;
+		f.level = 1 - 0.35f * reso; // the ringing makes up for it
+	}
+	const float wantFade = songMode && state != Play::Stopped ? fadeNow() : songMode ? fade : 1; // stays down while the end rings out
+	fade += (wantFade - fade) * 0.2f;
 }
 
 void Engine::render(int16_t* out, BlockInfo& info) {
@@ -384,17 +509,32 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 			}
 			clock += proj.bpm * 4u;
 		}
+		if (i % 32 == 0) moveFilters();
 
 		float sumL[TRACKS] = {}, sumR[TRACKS] = {};
 		for (int d = 0; d < DRUMS; d++) {
 			if (!drums[d].active) continue;
-			float x = drum(d), pan = RECIPE[d].pan;
+			float x = drum(d), pan = RECIPE[proj.kit][d].pan;
 			sumL[T_DRUMS] += x * (pan > 0 ? 1 - pan : 1);
 			sumR[T_DRUMS] += x * (pan < 0 ? 1 + pan : 1);
 		}
+		if (proj.kit) {
+			const KitTone& k = KIT[proj.kit];
+			if (--crushLeft <= 0) { crushed[0] = sumL[0]; crushed[1] = sumR[0]; crushLeft = k.hold; }
+			for (int side = 0; side < 2; side++) {
+				const float x = crushed[side];
+				dulled[side] += (x * k.drive / (1 + fabsf(x) * (k.drive - 1)) - dulled[side]) * k.dull;
+				if (fabsf(dulled[side]) < 0.00002f) dulled[side] = 0;
+				(side ? sumR : sumL)[0] = dulled[side];
+			}
+		}
 		for (auto& v : voices)
 			if (v.active) sumL[1 + v.track] += tone(v);
-		for (int t = 1; t < TRACKS; t++) sumR[t] = sumL[t];
+		if (filters[0].wet > 0) { sumL[0] = filters[0].run(sumL[0], 0); sumR[0] = filters[0].run(sumR[0], 1); }
+		for (int t = 1; t < TRACKS; t++) {
+			if (filters[t].wet > 0) sumL[t] = filters[t].run(sumL[t], 0);
+			sumR[t] = sumL[t];
+		}
 
 		float l = 0, r = 0, toEcho = 0;
 		for (int t = 0; t < TRACKS; t++) {
@@ -430,6 +570,8 @@ void Engine::render(int16_t* out, BlockInfo& info) {
 			l += el * 0.9f + er * 0.35f;
 			r += er * 0.9f + el * 0.35f;
 		}
+		l *= fade;
+		r *= fade;
 		if (clk.env > 0) {
 			clk.phase += clk.inc;
 			float c = (clk.phase >> 31) ? clk.env : -clk.env;

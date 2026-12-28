@@ -15,6 +15,7 @@ static const char* const PARENT = CHIPWAVE_ROOT;
 static const char* const DIR_PATH = CHIPWAVE_ROOT "/ChipWave";
 static const char* const LAST_PATH = CHIPWAVE_ROOT "/ChipWave/last.txt";
 static const char* const RECEIVED_PATH = CHIPWAVE_ROOT "/ChipWave/received.txt"; // lines of: file, tab, sender
+static const char* const SOUNDS_PATH = CHIPWAVE_ROOT "/ChipWave/sounds.txt";
 static const char* const SETTINGS_PATH = CHIPWAVE_ROOT "/ChipWave/settings.txt";
 
 // FAT-safe file name; the exact project name is stored inside the file.
@@ -323,5 +324,17 @@ bool writeSettings(const char* text) {
 	if (!f) return false;
 	bool ok = fputs(text, f) >= 0;
 	return fclose(f) == 0 && ok;
+}
+bool readSounds(char* text, int size) { return ready() && readText(SOUNDS_PATH, text, size); }
+bool writeSounds(const char* text) {
+	if (!ready()) return false;
+	char temp[96];
+	snprintf(temp, sizeof temp, "%s/sounds.tmp", DIR_PATH);
+	FILE* f = fopen(temp, "wb");
+	bool ok = f && fputs(text, f) >= 0;
+	if (f) ok = fclose(f) == 0 && ok;
+	if (ok && replaceFile(temp, SOUNDS_PATH)) return true;
+	remove(temp);
+	return false;
 }
 }

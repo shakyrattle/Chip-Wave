@@ -15,7 +15,8 @@ constexpr int BPM_MIN = 60, BPM_MAX = 180, BPM_DEFAULT = 120;
 constexpr int NOTE_MIN = 36, NOTE_MAX = 95; // C2..B6
 constexpr int PARAM_MAX = 10, PAN_CENTRE = 5;
 constexpr int ECHO_STEPS = 4;
-constexpr int NAME_LEN = 20; // not NAME_MAX: the C library has a macro of that name
+constexpr int SWEEP_MAX = 40; // a drawn sweep is four times finer than the CUTOFF knob
+constexpr int NAME_LEN = 20, LABEL_LEN = 11; // not NAME_MAX: the C library has a macro of that name
 
 enum TrackId : uint8_t { T_DRUMS, T_LEAD, T_CHORDS, T_BASS }; // the tracks a new project starts with
 enum DrumId : uint8_t { KICK, SNARE, CLAP, HAT, OPEN_HAT, TOM, BELL, CRASH, RIM, SHAKER, RIDE, ZAP }; // order is part of the file format
@@ -43,6 +44,8 @@ struct Pattern {
 	uint8_t bar; // steps per bar: the same in every pattern of a project
 	uint8_t drums[DRUMS][MAX_STEPS]; // Level per step
 	NoteList synth[SYNTHS];
+	uint8_t sweep[TRACKS][MAX_STEPS]; // the filter drawn over time: 0 = not here, else 1 + cutoff * 4
+	bool swept(int track) const;
 	int steps() const { return bars * bar; }
 	bool empty() const;
 	void clear(int newBars = 1); // keeps the steps per bar
@@ -55,12 +58,20 @@ struct Pattern {
 
 struct DrumSound { uint8_t tone, decay, volume, mute; };
 struct SynthSound { uint8_t kind, wave, attack, release, pluck, vibrato; }; // pluck 0 = held, 10 = short
+struct Filter { uint8_t cutoff, reso, bite; }; // low-pass; cutoff 10 = open, bite: how far each note opens it
+constexpr Filter FILTER_OPEN = {PARAM_MAX, 0, 0};
 struct Channel { uint8_t volume, pan, mute, solo, echo; }; // echo: how much is sent to it
 
 extern const DrumSound DRUM_DEFAULT[DRUMS];
 struct Preset { const char* name; float gain; uint8_t low; SynthSound sound; }; // low: where its piano roll opens
 constexpr int PRESETS = 16;
 extern const Preset PRESET[PRESETS];
+
+constexpr int KITS = 5; // the same twelve drums in another character
+extern const char* const KIT_NAME[KITS];
+
+// What the song does with a part, besides playing its pattern. The low bits mute tracks.
+enum PartBit : uint16_t { PART_TRACKS = (1 << TRACKS) - 1, PART_FADE_IN = 1 << 9, PART_FADE_OUT = 1 << 10, PART_FILL = 1 << 11, PART_ALL = (1 << 12) - 1 };
 
 struct Meter { uint8_t beats, unit; };
 constexpr int METERS = 9;
@@ -85,13 +96,22 @@ struct ProjectHead {
 	uint8_t patternCount;
 	uint8_t songLen; // 0 = not arranged yet: play every pattern in order
 	uint8_t song[MAX_SLOTS];
+	uint16_t part[MAX_SLOTS]; // PartBits, while songLen > 0
+	uint8_t kit;
 	DrumSound drum[DRUMS];
 	SynthSound synth[SYNTHS];
 	Channel mix[TRACKS];
+	Filter filter[TRACKS];
+	char label[SYNTHS][LABEL_LEN + 1]; // the name of a sound of your own, "" for the presets
 
 	int slots() const { return songLen ? songLen : patternCount; }
 	int slot(int i) const { return songLen ? song[i] : i; }
 	bool audible(int track) const;
+	int partOf(int i) const { return songLen && i >= 0 && i < songLen ? part[i] : 0; }
+	bool heard(int slot, int track) const { return audible(track) && !(partOf(slot) >> track & 1); } // in the song
+	void insertPart(int at, int pattern); // the song must be arranged and not full
+	void removePart(int at);
+	void movePart(int from, int to);
 	int tracks() const { return 1 + synths; }
 	int barSteps() const { return METER[meter].beats * 16 / METER[meter].unit; }
 	int beatSteps() const; // where the metronome clicks
@@ -104,6 +124,7 @@ struct Project : ProjectHead {
 	Pattern patterns[MAX_PATTERNS];
 	int songBars() const;
 	int barsBefore(int slot) const;
+	int drumAt(int slot, int drum, int step) const; // Level in the song, with the fills
 	void arrange();               // turns the automatic order into an editable one
 	void deletePattern(int i);    // also fixes up the song
 	void addSynth(int preset);
@@ -116,13 +137,13 @@ struct Project : ProjectHead {
 
 enum class FileResult { Ok, NotAProject, NewerVersion, Corrupt, IoError, NoCard };
 
-constexpr size_t MAX_FILE_SIZE = 16 + 512 + MAX_PATTERNS * (1 + DRUMS * MAX_STEPS + SYNTHS * (1 + MAX_NOTES * 4));
+constexpr size_t MAX_FILE_SIZE = 16 + 512 + MAX_PATTERNS * (1 + DRUMS * MAX_STEPS + SYNTHS * (1 + MAX_NOTES * 4) + TRACKS * (1 + MAX_STEPS)) + MAX_SLOTS * 2 + SYNTHS * LABEL_LEN + 32;
 size_t projectEncode(const Project& p, uint8_t* out); // out must hold MAX_FILE_SIZE; returns the length
 // On anything but Ok, `out` holds rubbish: decode into a spare project first.
 FileResult projectDecode(const uint8_t* data, size_t size, Project& out);
 
 void projectNew(Project& p, const char* name);
-constexpr int DEMOS = 13;
+constexpr int DEMOS = 19;
 extern const char* const DEMO_NAME[DEMOS];
 void projectDemo(Project& p, int which);
 

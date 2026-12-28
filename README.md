@@ -3,9 +3,9 @@
 A pocket chiptune studio for Nintendo 3DS and New Nintendo 3DS, by **Shaky Rattle Team**.
 Step sequencer, piano roll, mixer and song arranger, with every sound synthesised live.
 
-| First song | Studio | Playing live | Mixer | Title | My Projects | Exporting | Music player | A song from a friend |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ![First song with Blip](docs/lesson.png) | ![Piano roll](docs/screenshot.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![My Projects](docs/projects.png) | ![Exporting a WAV](docs/export.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
+| First song | Studio | Filter | Playing live | Mixer | Title | My Projects | Exporting | Music player | A song from a friend |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ![First song with Blip](docs/lesson.png) | ![Piano roll](docs/screenshot.png) | ![Drawing a filter sweep](docs/filter.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![My Projects](docs/projects.png) | ![Exporting a WAV](docs/export.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
 
 (Pictures rendered by the desktop harness.)
 
@@ -14,13 +14,17 @@ Your guide is **Blip**, the little chip who shares tips on the top screen.
 **New to making music?** Tap MY FIRST SONG on the title screen, or HELP, then FIRST SONG. In about two minutes Blip helps you
 make a beat, chords and a melody, in the real studio. What you make is yours to save.
 
-- **Drums:** 12 sounds on a step grid, three loudness levels, tone and decay for each.
+- **Drums:** 12 sounds on a step grid, three loudness levels, tone and decay for each. Five kits to switch between: CLASSIC,
+  BREAKS, HOUSE, LO-FI and ARCADE.
 - **Instruments:** up to 8 tracks, each with its own piano roll. 16 presets to start from, 8 waveforms, attack,
-  pluck, release and vibrato. Up to 16 notes sound at once.
+  pluck, release and vibrato. Up to 16 notes sound at once. Keep up to 16 sounds of your own under MY SOUNDS and use
+  them in any song.
+- **Filter:** a low-pass with resonance for every track, in the SOUND tab. Draw its movement over the pattern with the
+  stylus, or sweep it live in JAM with the Circle Pad. BITE makes each note open it for a moment.
 - **Key:** optional, 11 scales. The piano roll can show only the notes in the key, and chords are built from it.
 - **Transpose:** move the whole song by up to 12 semitones, key included (KEY, then TRANSPOSE SONG), or one instrument by an
   octave (SOUND tab).
-- **Demos:** thirteen songs to play, take apart and learn from, from bossa and jazz to jungle, rave and UK garage.
+- **Demos:** nineteen songs to play, take apart and learn from, from bossa and jazz to jungle, house, rave and UK garage.
 - **My Projects:** your songs, received ones and the demos, each on their own shelf. Tap a song to listen, change its name
   or artist, and open, export, share or delete it. Tap + to start a new one.
 - **Export:** save a song as a WAV recording or a MIDI file in `/3ds/ChipWave/exports/`, from My Projects or from SHARE in
@@ -29,6 +33,7 @@ make a beat, chords and a melody, in the real studio. What you make is yours to 
   in My Projects and tap SHARE; on the other, tap MY PROJECTS, then RECEIVE. A received song never replaces one of yours.
 - **Timing:** 60 to 180 BPM, nine time signatures from 2/4 to 12/8, and swing on 16ths or 8ths.
 - **Patterns:** 1 to 4 bars each, up to 99 per project, arranged into a song of up to 128 parts. Hold a part to drag it.
+  EDIT PART mutes tracks in one part only, fades it in or out, or ends it with a drum fill.
 - **Generators:** GEN writes chord progressions, bass lines or drum beats. Six moods, twelve rhythms and eight
   beat styles, 1 to 4 bars long, always in the project's key, previewed in place before you keep them.
   Tap a chord to hear it, re-roll it on its own, or lock it and roll the rest.
@@ -117,6 +122,7 @@ In the mixer, D-Pad left/right picks a track, up/down sets its volume, Circle Pa
 
 In the JAM tab every button is a drum pad or a piano key, except START, which records, and SELECT, which goes back to EDIT.
 ZL and ZR change the octave of the piano. Hold the Circle Pad up to play softly, or down to play loudly.
+Push it left to close the track's filter, right to open it.
 
 Everything also works by touch. Drums: tap steps, or drag along a row to paint. Piano roll: tap empty
 space to add a note and drag sideways to stretch it, drag a note to move it, drag its right end to
@@ -147,7 +153,8 @@ choose a key, the pattern number to copy, resize or delete patterns, and + next 
   until the new one is complete; a CIA goes through the system's own installer.
 - **Projects:** `sdmc:/3ds/ChipWave/<name>.cwp`, versioned with a CRC-32. Files are fully validated
   before they replace anything in memory, and saves are written to a new file first. Projects from
-  every earlier version still open. Settings live in `settings.txt` in the same folder.
+  every earlier version still open. Settings live in `settings.txt` and your
+  own sounds in `sounds.txt`, in the same folder.
 
 ## Transparency
 
