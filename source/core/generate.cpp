@@ -254,3 +254,169 @@ void DrumGen::apply(Pattern& p, const ProjectHead& head) const {
 		p.drums[d][s] = i >= len - 2 ? LEVEL_LOUD : i * 2 >= len ? LEVEL_MID : LEVEL_SOFT;
 	}
 }
+
+// ---------------------------------------------------------------- variations
+bool Variation::apply(Pattern& p, const ProjectHead& head, int track) const {
+	return track ? notes(p, head, track - 1) : drums(p, head);
+}
+bool Variation::drums(Pattern& p, const ProjectHead& head) const {
+	uint16_t found[DRUMS * MAX_STEPS];
+	int n = 0;
+	const int steps = p.steps(), beat = head.beatSteps();
+	for (int d = 0; d < DRUMS; d++)
+		for (int s = 0; s < steps; s++)
+			if (p.drums[d][s] && (whole || hit[d][s])) found[n++] = uint16_t(d * MAX_STEPS + s);
+	static const uint8_t share[] = {8, 18, 32};
+	int left = n * share[amount] / 100, done = 0;
+	if (left < 1 + amount) left = 1 + amount;
+	Random r(seed);
+	for (int i = 0; i < n && left; i++) {
+		const int k = i + r.below(n - i), at = found[k], d = at / MAX_STEPS, s = at % MAX_STEPS;
+		found[k] = found[i];
+		uint8_t* row = p.drums[d];
+		const int v = row[s];
+		if (!v) continue;
+		const bool onBeat = s % beat == 0, hat = d == HAT || d == SHAKER, back = d == SNARE || d == CLAP;
+		const bool anchor = (d == KICK && s % p.bar == 0) || (back && onBeat) || d == CRASH;
+		bool ok = false;
+		for (int kind = r.below(5), t = 0; t < 5 && !ok; t++, kind = (kind + 1) % 5) switch (kind) {
+			case 0: { // a quieter one beside it
+				static const int8_t near[] = {-1, 2, 1, -2, 3};
+				const int to = s + near[r.below(5)];
+				if (d == CRASH || to < 0 || to >= steps || row[to]) break;
+				row[to] = hitMake(d == KICK ? LEVEL_MID : LEVEL_SOFT);
+				ok = true;
+				break;
+			}
+			case 1: // a roll
+				if (hitTimes(v) > 1 || !(hat || ((back || d == RIM || d == TOM) && !onBeat))) break;
+				row[s] = hitMake(hitLevel(v), 2 + r.below(2), hitWhen(v));
+				ok = true;
+				break;
+			case 2: { // a step or two away
+				static const int8_t away[] = {-1, 1, -2, 2};
+				const int to = s + away[r.below(4)];
+				if (anchor || hat || to < 0 || to >= steps || row[to]) break;
+				row[to] = uint8_t(v);
+				row[s] = 0;
+				ok = true;
+				break;
+			}
+			case 3: // a gap
+				if (anchor || onBeat || n < 4) break;
+				row[s] = 0;
+				ok = true;
+				break;
+			case 4: // the hat opens
+				if (d != HAT || s % beat != beat / 2 || p.drums[OPEN_HAT][s]) break;
+				p.drums[OPEN_HAT][s] = hitMake(hitLevel(v));
+				row[s] = 0;
+				ok = true;
+				break;
+			}
+		if (ok) { left--; done++; }
+	}
+	return done;
+}
+bool Variation::notes(Pattern& p, const ProjectHead& head, int synth) const {
+	NoteList& l = p.synth[synth];
+	Note was[MAX_NOTES];
+	uint8_t start[MAX_NOTES];
+	int n = 0, groups = 0, used = 0;
+	for (int i = 0; i < l.count; i++) if (whole || note[i]) was[n++] = l.notes[i];
+	for (int i = 0; i < n; i++) { // notes that begin together are a chord, and stay together
+		bool seen = false;
+		for (int k = 0; k < groups; k++) seen |= start[k] == was[i].start;
+		if (!seen) start[groups++] = was[i].start;
+	}
+	for (auto& t : p.synth) for (int i = 0; i < t.count; i++) used |= 1 << t.notes[i].pitch % 12;
+	auto move = [&](int pitch, int by) { // along the key, or else along the notes the pattern has
+		int q = pitch;
+		if (head.scale) q = head.scaleMove(pitch, by);
+		else if (__builtin_popcount(used) < 4) q = pitch + (by > 0 ? 7 : -5);
+		else for (int dir = by < 0 ? -1 : 1, k = abs(by); k; k--) do q += dir; while (!(used >> (q + 120) % 12 & 1));
+		return q < NOTE_MIN || q > NOTE_MAX ? pitch : q;
+	};
+	auto free = [&](int s, int len, int pitch, int but) {
+		for (int i = 0; i < l.count; i++) if (i != but && l.notes[i].pitch == pitch && l.notes[i].start < s + len && l.notes[i].start + l.notes[i].len > s) return false;
+		return true;
+	};
+	auto begins = [&](int s) { for (int i = 0; i < l.count; i++) if (l.notes[i].start == s) return true; return false; };
+	auto cut = [&](int s) { for (int i = 0; i < l.count; i++) { Note& o = l.notes[i]; if (o.start < s && o.start + o.len == s + 1) o.len--; } }; // makes room for an earlier start
+	static const uint8_t share[] = {15, 35, 60};
+	int left = groups * share[amount] / 100, done = 0;
+	if (left < 1 + amount) left = 1 + amount;
+	Random r(seed);
+	for (int g = 0; g < groups && left; g++) {
+		const int pick = g + r.below(groups - g), s = start[pick];
+		start[pick] = start[g];
+		uint8_t at[8]; // the chord, as places in the list
+		int k = 0;
+		for (int i = 0; i < l.count && k < 8; i++)
+			for (int w = 0; w < n; w++) if (l.notes[i].start == s && was[w].start == s && was[w].pitch == l.notes[i].pitch) { at[k++] = uint8_t(i); break; }
+		if (!k) continue;
+		const bool anchor = s % p.bar == 0 && groups > 1, one = k == 1;
+		int len = MAX_STEPS;
+		for (int i = 0; i < k; i++) if (l.notes[at[i]].len < len) len = l.notes[at[i]].len;
+		bool ok = false;
+		for (int kind = r.below(5), t = 0; t < 5 && !ok; t++, kind = (kind + 1) % 5) switch (kind) {
+			case 0: { // another pitch; a chord is turned over instead
+				if (anchor && one) break;
+				int top = at[0], low = at[0];
+				for (int i = 1; i < k; i++) { if (l.notes[at[i]].pitch > l.notes[top].pitch) top = at[i]; if (l.notes[at[i]].pitch < l.notes[low].pitch) low = at[i]; }
+				const bool up = r.below(2);
+				Note& x = l.notes[one ? at[0] : up ? low : top];
+				const int q = one ? move(x.pitch, (up ? 1 : -1) * (1 + r.below(2))) : x.pitch + (up ? 12 : -12);
+				if (q == x.pitch || q < NOTE_MIN || q > NOTE_MAX || !free(x.start, x.len, q, int(&x - l.notes))) break;
+				x.pitch = uint8_t(q);
+				ok = true;
+				break;
+			}
+			case 1: { // twice as often
+				if (len < 2 || l.count + k > MAX_NOTES || begins(s + (len + 1) / 2)) break;
+				const int half = (len + 1) / 2;
+				for (int i = 0; i < k; i++) {
+					Note& x = l.notes[at[i]];
+					Note y = x;
+					y.start = uint8_t(s + half);
+					y.len = uint8_t(x.len - half);
+					y.level = x.level > LEVEL_SOFT ? x.level - 1 : x.level;
+					x.len = uint8_t(half);
+					if (one && r.below(2)) { const int q = move(y.pitch, r.below(2) ? 1 : -1); if (free(y.start, y.len, q, -1)) y.pitch = uint8_t(q); }
+					l.notes[l.count++] = y;
+				}
+				ok = true;
+				break;
+			}
+			case 2: { // a quick one that leads into it
+				if (!one || !s || l.count >= MAX_NOTES || begins(s - 1)) break;
+				const Note x = l.notes[at[0]];
+				const int q = move(x.pitch, r.below(2) ? 1 : -1);
+				cut(s - 1);
+				if (!free(s - 1, 1, q, -1)) break;
+				l.notes[l.count++] = {uint8_t(s - 1), uint8_t(q), 1, uint8_t(x.level > LEVEL_SOFT ? x.level - 1 : x.level), false};
+				ok = true;
+				break;
+			}
+			case 3: { // it comes early, or late
+				if (anchor) break;
+				const bool early = r.below(2);
+				if (early ? !s || begins(s - 1) : len < 2 || begins(s + 1)) break;
+				bool room = true;
+				if (early) { cut(s - 1); for (int i = 0; i < k; i++) room &= free(s - 1, 1, l.notes[at[i]].pitch, at[i]); }
+				if (!room) break;
+				for (int i = 0; i < k; i++) { Note& x = l.notes[at[i]]; x.start = uint8_t(x.start + (early ? -1 : 1)); x.len = uint8_t(x.len + (early ? 1 : -1)); }
+				ok = true;
+				break;
+			}
+			case 4: { // a breath
+				if (anchor || groups < 4 || s % head.beatSteps() == 0) break;
+				for (int i = k; i--;) l.removeAt(at[i]);
+				ok = true;
+				break;
+			}
+			}
+		if (ok) { left--; done++; }
+	}
+	return done;
+}

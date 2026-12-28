@@ -32,7 +32,7 @@ void App::closePage() {
 	if (page == Page::Transpose) { openMenu(Page::Key); return; }
 	if (page == Page::Help && helpTopic >= 0) { focus = helpTopic; helpTopic = -1; return; }
 	if (page == Page::Key && keyFromGen) { page = Page::Generate; keyFromGen = false; focus = 0; regenerate(); return; }
-	if (page == Page::Generate) closeGenerator(false);
+	if (page == Page::Generate || page == Page::Vary) closeGenerator(false);
 	if (scene != Scene::Studio || page == Page::Main || page == Page::Patterns || !fromMenu) menuOpen = false;
 	else {
 		focus = page == Page::Load ? 3 : page == Page::Share ? 4 : 5;
@@ -100,9 +100,15 @@ void App::moveList(int dx, int dy, int rows) {
 void App::menuKeys(uint32_t down, uint32_t rep) {
 	activate = down & key::A;
 	bool back = down & (key::B | key::Select);
-	if ((down & key::Start) && scene == Scene::Studio && !picked && page != Page::Load && page != Page::Export) page == Page::Generate ? listen() : playPause();
+	if ((down & key::Start) && scene == Scene::Studio && !picked && page != Page::Load && page != Page::Export) page == Page::Generate || page == Page::Vary ? listen() : playPause();
 	int dx = (rep & (key::Right | key::PadRight) ? 1 : 0) - (rep & (key::Left | key::PadLeft) ? 1 : 0);
 	int dy = (rep & (key::Down | key::PadDown) ? 1 : 0) - (rep & (key::Up | key::PadUp) ? 1 : 0);
+	if (walk) {
+		if (back) walk = false;
+		else ui::walk(dx, dy, activate);
+		activate = false;
+		return;
+	}
 	if (back) {
 		page == Page::Confirm ? answer(false) : closePage();
 		return;
@@ -134,6 +140,7 @@ void App::menuKeys(uint32_t down, uint32_t rep) {
 	case Page::Transpose: if (dx + dy * -12) setTranspose(moved + dx - dy * 12); break;
 	case Page::Generate: generatorKeys(down, dx, dy); break;
 	case Page::Part: partKeys(down, dx, dy); break;
+	case Page::Vary: varyKeys(down, dx); break;
 	case Page::Instruments:
 		if (down & key::Y) { bank ^= 1; erasing = false; focus = 0; }
 		if ((down & key::X) && bank && soundCount) erasing ^= 1;
@@ -521,6 +528,7 @@ void App::drawMenu() {
 	case Page::Instruments: activate = act; drawInstruments(); break;
 	case Page::Part: activate = act; drawPart(); break;
 	case Page::Help: drawHelp(); break;
+	case Page::Vary: drawVary(); break;
 	case Page::Confirm: {
 		static const char* const lines[][3] = {
 			{"START A NEW PROJECT?", "YOUR UNSAVED CHANGES WILL BE LOST.", "NEW PROJECT"},

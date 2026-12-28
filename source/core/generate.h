@@ -33,3 +33,15 @@ struct DrumGen {
 	uint32_t seed = 1;
 	void apply(Pattern& p, const ProjectHead& head) const; // replaces the drums, keeps the length
 };
+
+// A little change to what is there already. The start of each bar and the backbeat stay, so it remains the same idea.
+struct Variation {
+	uint8_t amount = 0;   // 0..2: a little, some, a lot
+	uint32_t seed = 1;
+	bool whole = true;    // the track in all of the pattern, or only what is marked:
+	bool hit[DRUMS][MAX_STEPS] = {}, note[MAX_NOTES] = {};
+	bool apply(Pattern& p, const ProjectHead& head, int track) const; // false = nothing could be changed
+private:
+	bool drums(Pattern& p, const ProjectHead& head) const;
+	bool notes(Pattern& p, const ProjectHead& head, int synth) const;
+};

@@ -43,6 +43,10 @@ opens the place a page is about.
 - **Generators:** GEN writes chord progressions, bass lines or drum beats. Six moods, twelve rhythms and eight
   beat styles, 1 to 4 bars long, always in the project's key, previewed in place before you keep them.
   Tap a chord to hear it, re-roll it on its own, or lock it and roll the rest.
+- **Select and copy:** SELECT in the EDIT tab (the dotted box on instruments). Draw a box around notes or drum hits, then drag
+  them, delete them, or copy them into another bar, pattern or track.
+- **Variations:** VARY, next to it, changes a few notes or hits of the selection or the whole track. Hear it, roll again,
+  then keep or cancel it.
 - **Updates:** new versions arrive over Wi-Fi, by rocket.
 - **Artist name:** Blip asks for yours on first launch. It signs new projects and shows in the music player. Change it in
   SETTINGS, or for one project under ARTIST in the project menu.
@@ -126,6 +130,12 @@ In the mixer, D-Pad left/right picks a track, up/down sets its volume, Circle Pa
 | A + D-Pad | Stretch or move a note | | Circle Pad up/down | Scroll the piano roll |
 | D-Pad | Move cursor | | Circle Pad left/right | Tempo |
 | L / R | Change track | | ZL / ZR (New 3DS) | Change tab |
+
+Hold **X** in the studio, and the D-Pad goes to every button and slider on the screen: A presses, left and right move a slider,
+and B ends it. In the SOUND tab the D-Pad always works this way.
+
+To select in the EDIT tab, hold **Y** and draw a box with the D-Pad. Then hold **A**: the D-Pad moves the selection, X copies,
+Y pastes and B deletes. B alone ends selecting.
 
 In the JAM tab every button is a drum pad or a piano key, except START, which records, and SELECT, which goes back to EDIT.
 ZL and ZR change the octave of the piano. Hold the Circle Pad up to play softly, or down to play loudly.

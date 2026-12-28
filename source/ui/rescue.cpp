@@ -19,7 +19,7 @@ void App::keepSafe() { // once per frame: a small piece of the file at a time, s
 	if (backupWait) backupWait--;
 	if (!unkept) { sinceKept = 0; return; }
 	sinceKept++;
-	const bool half = held.mode != Grab::None || (menuOpen && page == Page::Generate); // a carried note, or a try-out
+	const bool half = held.mode != Grab::None || selMode == Sel::Move || (menuOpen && (page == Page::Generate || page == Page::Vary)); // a carried note, or a try-out
 	if (recording && sinceKept < 3600) return; // opening a file could cost a beat; once a minute is fine
 	if (!inProject() || half || backupWait || (sinceEdit < 120 && sinceKept < 1200)) return;
 	unkept = false;
@@ -34,7 +34,7 @@ void App::quit() {
 	keepPick();
 	if (!inProject() || !dirty || (!unkept && !storage::backupBusy())) return;
 	if (held.mode != Grab::None) drop();
-	if (menuOpen && page == Page::Generate) closeGenerator(false);
+	if (menuOpen && (page == Page::Generate || page == Page::Vary)) closeGenerator(false);
 	if (unkept && !storage::backupStart(proj, savedAs)) return; // closed from the HOME Menu: a last look after the song
 	while (storage::backupPump(65536) == storage::Backup::Busy) {}
 }

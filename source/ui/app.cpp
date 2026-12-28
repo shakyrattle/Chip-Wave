@@ -192,6 +192,7 @@ void App::editPattern() {
 void App::undo() {
 	if (!historyCount) { toast("NOTHING TO UNDO", pal::peach); return; }
 	held.mode = Grab::None;
+	selDrop();
 	jamForget();
 	historyTop = (historyTop + UNDO - 1) % UNDO;
 	historyCount--;
@@ -201,6 +202,7 @@ void App::undo() {
 void App::redo() {
 	if (!redoCount) { toast("NOTHING TO REDO", pal::peach); return; }
 	held.mode = Grab::None;
+	selDrop();
 	jamForget();
 	swapHistory(false);
 	historyTop = (historyTop + 1) % UNDO;
@@ -277,6 +279,7 @@ void App::hearNote(int p) {
 void App::selectPattern(int p) {
 	jamStop(); // takes belong to the pattern being left
 	if (held.mode != Grab::None) drop();
+	selDrop();
 	flush(); // patDirty belongs to the pattern being left
 	view = p;
 	clampView();
@@ -286,6 +289,7 @@ void App::selectPattern(int p) {
 void App::selectTrack(int t) {
 	jamSettle();
 	if (held.mode != Grab::None) drop();
+	selDrop();
 	track = t;
 	if (t != T_DRUMS) {
 		buildRows();
@@ -318,6 +322,7 @@ void App::addPattern(bool copy) {
 }
 void App::addBar() {
 	if (pat().bars >= MAX_BARS) return;
+	selDrop();
 	editPattern();
 	int from = pat().bars - 1;
 	pat().bars++;
@@ -362,7 +367,7 @@ void App::frameNotes() { // scroll the piano roll to where the notes are
 }
 
 void App::buildRows() {
-	if (held.mode != Grab::None && rowCount) return; // rows must not jump under a moving stylus
+	if ((held.mode != Grab::None || selMode != Sel::None) && rowCount) return; // rows must not jump under a moving stylus
 	bool fold = proj.fold && proj.scale;
 	rowCount = 0;
 	for (int p = NOTE_MIN; p <= NOTE_MAX; p++) {
@@ -556,6 +561,7 @@ void App::update(const Input& real) {
 	}
 	activate = false;
 	if (lesson != Lesson::Off) lessonInput(in);
+	holdX(in);
 	ui::frame(in);
 	if (in.touching && !touching) touchId++;
 	touching = in.touching;
@@ -608,7 +614,7 @@ void App::update(const Input& real) {
 	}
 
 	// Follow the playhead, but never pull the page away from someone who is editing.
-	if (scene == Scene::Studio && settings.follow && idle > 150 && now.state == Play::Playing && held.mode == Grab::None && !menuOpen) {
+	if (scene == Scene::Studio && settings.follow && idle > 150 && now.state == Play::Playing && held.mode == Grab::None && !selecting && !walk && !menuOpen) {
 		if (now.song && now.pattern != view && now.pattern < proj.patternCount) { flush(); view = now.pattern; clampView(); }
 		if (now.pattern == view && now.step / bar() != step / bar() && now.step < pat().steps()) step = now.step / bar() * bar() + step % bar();
 		if (now.song && tab == Tab::Song) songScroll = now.slot / 8 >= 4 ? now.slot / 8 - 3 : 0;
@@ -668,6 +674,7 @@ void App::drawBottom() {
 		ui::textC(160, 15, toastMsg, pal::ink);
 	}
 	gfx::offset(0, 0);
+	ui::drawWalk();
 	if (ui::touchHeld()) { // stylus sparkle: every touch is acknowledged
 		float x = ui::touchX(), y = ui::touchY();
 		int r = 5 + ui::ticks / 4 % 3;

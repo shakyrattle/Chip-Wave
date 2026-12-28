@@ -151,6 +151,34 @@ static int generators() {
 		pat->setBars(2); CHECK(pat->bars == 2 && pat->drums[KICK][19] == 2 && !pat->drums[KICK][35], "and shrinks again, cutting only the end");
 		for (int i = 0; i < pat->synth[0].count; i++) CHECK(pat->synth[0].notes[i].start + pat->synth[0].notes[i].len <= 32, "chord note %d stays inside two bars", i);
 	}
+	{ // variations: every demo track in every pattern, as a whole and in part
+		auto p = std::make_unique<Project>(); auto v = std::make_unique<Pattern>(), w = std::make_unique<Pattern>();
+		int made = 0, same = 0, range = 0, overlap = 0, outside = 0, key = 0, differs = 0, tail = 0, anchors = 0, few = 0, touched[3] = {};
+		for (int demo = 0; demo < DEMOS; demo++) {
+			projectDemo(*p, demo);
+			for (int i = 0; i < p->patternCount; i++) for (int t = 0; t < p->tracks(); t++) for (int k = 0; k < 6; k++) {
+				const Pattern& o = p->patterns[i]; Variation x; x.amount = k % 3; x.seed = 40 + k + i * 7; x.whole = k < 3;
+				int there = 0, marked = 0;
+				if (t) { for (int n = 0; n < o.synth[t - 1].count; n++) { there++; marked += x.note[n] = o.synth[t - 1].notes[n].start < o.bar; } }
+				else for (int d = 0; d < DRUMS; d++) for (int s = 0; s < o.steps(); s++) if (o.drums[d][s]) { there++; marked += x.hit[d][s] = s < o.bar; }
+				*v = o; *w = o; const bool did = x.apply(*v, *p, t); x.apply(*w, *p, t); differs += memcmp(v.get(), w.get(), sizeof *v) != 0;
+				if (!(x.whole ? there : marked)) { few += did || memcmp(v.get(), &o, sizeof o); continue; }
+				made++; same += !memcmp(v.get(), &o, sizeof o);
+				for (int q = 0; q < TRACKS; q++) if (q != t) outside += q ? memcmp(&v->synth[q - 1], &o.synth[q - 1], sizeof(NoteList)) != 0 : memcmp(v->drums, o.drums, sizeof o.drums) != 0;
+				if (!t) {
+					for (int s = 0; s < o.steps(); s++) { if (s % o.bar == 0 && o.drums[KICK][s]) anchors += v->drums[KICK][s] == 0; for (int d = 0; d < DRUMS; d++) { touched[k % 3] += x.whole && v->drums[d][s] != o.drums[d][s]; if (!x.whole && s >= o.bar + 3) outside += v->drums[d][s] != o.drums[d][s]; range += hitTimes(v->drums[d][s]) > ROLL_MAX || (v->drums[d][s] && !hitLevel(v->drums[d][s])); } }
+					for (int d = 0; d < DRUMS; d++) for (int s = o.steps(); s < MAX_STEPS; s++) tail += v->drums[d][s] != o.drums[d][s];
+					continue;
+				}
+				const NoteList &l = v->synth[t - 1], &b = o.synth[t - 1]; bool inKey = p->scale != 0; for (int n = 0; n < b.count; n++) inKey &= p->inScale(b.notes[n].pitch);
+				range += l.count > MAX_NOTES || !l.count;
+				for (int n = 0; n < l.count; n++) { const Note& a = l.notes[n]; range += a.pitch < NOTE_MIN || a.pitch > NOTE_MAX || !a.len || a.start + a.len > o.steps() || !a.level; key += inKey && !p->inScale(a.pitch);
+					for (int m = n + 1; m < l.count; m++) overlap += l.notes[m].pitch == a.pitch && l.notes[m].start < a.start + a.len && a.start < l.notes[m].start + l.notes[m].len; }
+			}
+		}
+		CHECK(made > 1000 && same * 20 < made && !range && !overlap && !outside && !key && !differs && !tail && !anchors && !few, "%d variations: %d unchanged, %d out of range, %d overlaps, %d changes elsewhere, %d out of key, %d not repeatable, %d after the end, %d lost downbeats, %d from nothing", made, same, range, overlap, outside, key, differs, tail, anchors, few);
+		CHECK(touched[0] < touched[1] && touched[1] < touched[2], "more change is more change: %d, %d, %d", touched[0], touched[1], touched[2]);
+	}
 	{ // beat generator
 		auto p = std::make_unique<Project>(); projectNew(*p, "GEN"); auto a = std::make_unique<Pattern>(), b = std::make_unique<Pattern>();
 		int made = 0, silent = 0, bad = 0, differs = 0, thin = 0, stuck = 0;

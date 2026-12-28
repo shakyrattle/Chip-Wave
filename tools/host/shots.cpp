@@ -188,8 +188,8 @@ int main(int argc, char** argv) {
 	gfx::init();
 	if (argc == 4 && !strcmp(argv[1], "--banner")) return banner(argv[2], argv[3]);
 	if (argc == 4 && !strcmp(argv[1], "--monkey")) return monkey(atoi(argv[2]), atoi(argv[3]));
-	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"), sixth = argc > 2 && !strcmp(argv[2], "--lesson"), seventh = argc > 2 && !strcmp(argv[2], "--projects"), eighth = argc > 2 && !strcmp(argv[2], "--songcraft"), tenth = argc > 2 && !strcmp(argv[2], "--help"), ninth = argc > 2 && !strcmp(argv[2], "--moves"); out = argc > 1 ? argv[1] : ".";
-	if (argc > 2 && !second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth && !tenth) { // icon.png, 48x48, drawn with the app's own art
+	int bad = 0; const bool second = argc > 2 && !strcmp(argv[2], "--part2"), third = argc > 2 && !strcmp(argv[2], "--part3"), fourth = argc > 2 && !strcmp(argv[2], "--part4"), fifth = argc > 2 && !strcmp(argv[2], "--player"), sixth = argc > 2 && !strcmp(argv[2], "--lesson"), seventh = argc > 2 && !strcmp(argv[2], "--projects"), eighth = argc > 2 && !strcmp(argv[2], "--songcraft"), tenth = argc > 2 && !strcmp(argv[2], "--help"), eleventh = argc > 2 && !strcmp(argv[2], "--select"), ninth = argc > 2 && !strcmp(argv[2], "--moves"); out = argc > 1 ? argv[1] : ".";
+	if (argc > 2 && !second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth && !tenth && !eleventh) { // icon.png, 48x48, drawn with the app's own art
 		std::vector<uint32_t> ic(48 * 48); gfx::target(gfx::Top, 0);
 		gfx::rectV(0, 0, 48, 24, pal::lilac, pal::pink); gfx::rectV(0, 24, 48, 24, pal::pink, pal::lemon);
 		for (int i = 0; i < 12; i++) { int k = i & 7; gfx::rect(i * 4, 41 - (k < 4 ? k : 7 - k) * 2, 4, 12, pal::aqua); }
@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
 	bool even = true;
 	for (int s = 0; s < S_COUNT; s++) { size_t first = strcspn(artSource(s), "|"); for (const char* p = artSource(s); *p;) { size_t n = strcspn(p, "|"); if (n != first) { even = false; printf("sprite %d has an uneven row: %.*s\n", s, int(n), p); } p += n + (p[n] == '|'); } }
 	CHECK(even);
-	if (!second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth && !tenth) {
+	if (!second && !third && !fourth && !fifth && !sixth && !seventh && !eighth && !ninth && !tenth && !eleventh) {
 	boot(); wait(30); shot("01-developer"); wait(75); shot("02-logo"); wait(80); shot("00a-welcome"); nextName = "  Neon Fox"; tap(160, 98, 30); shot("00b-named"); tap(240, 192, 5); shot("00c-hello"); nextName = "MY TUNE"; wait(120); shot("03-title");
 	{ char t[96] = ""; storage::readSettings(t, sizeof t); CHECK(strstr(t, "\nartist NEON FOX\n")); }
 	// --- new project, drums
@@ -489,6 +489,62 @@ int main(int argc, char** argv) {
 		rounds++; steps += n;
 	}
 	paint = true; printf("      %d songs, %d steps (%d notes, %d settings, %d everything)\n", rounds, steps, kinds[0], kinds[1], kinds[2]); CHECK(rounds > 40 && kinds[0] > 20 && kinds[1] > 40 && kinds[2] > 10);
+	}
+	if (eleventh) { // --- many notes at once, variations, and no stylus at all
+	auto hits = [&] { int n = 0; for (auto& d : app->pat().drums) for (int s = 0; s < app->pat().steps(); s++) n += d[s] != 0; return n; };
+	auto chord = [&](uint32_t a, std::initializer_list<uint32_t> keys, int each = 1) { Input i; i.down = i.held = a; frame(i); i.down = 0; for (uint32_t k : keys) for (int n = 0; n < each; n++) { i.down = i.repeat = k; i.held = a | k; frame(i); i.down = i.repeat = 0; i.held = a; frame(i); } wait(3); };
+	auto same = [&](const Pattern& p) { return !memcmp(&p, &app->pat(), sizeof p); };
+	auto cy = [&](int line) { return 62 + line * 12; };
+	storage::writeSettings("1 0 1 1 1 1\nartist NEON FOX\nupdates 0 0 0\nversion " CHIPWAVE_VERSION "\n"); boot(); wait(190); tap(80, 40, 40); CHECK(app->scene == Scene::Studio); app->selectTrack(T_DRUMS); app->stop(); wait(5); shot("S0-select-button");
+	app->pat().clear(1); for (int s : {0, 4, 8, 12}) app->pat().drums[KICK][s] = hitMake(LEVEL_LOUD); app->pat().drums[SNARE][4] = hitMake(LEVEL_MID, 3); app->pat().drums[SNARE][12] = hitMake(LEVEL_MID, 1, LATE); app->patDirty = true; app->forgetHistory(); wait(2);
+	auto base = std::make_unique<Pattern>(app->pat()), other = std::make_unique<Pattern>();
+	tap(188, 208); CHECK(app->selecting); shot("S1-selecting"); CHECK(hits() == 6);
+	{ Input i; i.touching = true; for (int k = 0; k <= 8; k++) { i.tx = cx(0) + (cx(5) - cx(0)) * k / 8; i.ty = cy(0) + 12 * k / 8; frame(i); } shot("S2-box"); wait(4); } CHECK(app->chosen.count == 3); CHECK(same(*base)); shot("S3-chosen");
+	drag(cx(4), cy(0), cx(6), cy(2)); wait(3); CHECK(app->pat().drums[RIM][2] == base->drums[KICK][0] && app->pat().drums[RIM][6] && app->pat().drums[CLAP][6] == base->drums[SNARE][4] && !app->pat().drums[KICK][0] && hits() == 6); CHECK(app->chosen.count == 3); shot("S4-moved");
+	drag(cx(6), cy(2), cx(0), cy(2)); wait(3); CHECK(app->pat().drums[RIM][0] && hits() == 6); // stops at the edge, together
+	CHECK(app->historyCount == 2); while (app->historyCount) app->undo(); wait(2); CHECK(same(*base)); CHECK(app->chosen.count == 0);
+	drag(cx(0), cy(0), cx(5), cy(1)); wait(2); tap(56, 208); CHECK(app->clip.count == 3); shot("S5-copied"); tap(98, 208); CHECK(app->pat().drums[KICK][8] && app->pat().drums[SNARE][12] == base->drums[SNARE][4]); // the same place is taken, so right after it
+	app->undo(); wait(2); CHECK(same(*base)); tap(216, 16, 20); CHECK(app->view == 1); CHECK(app->selecting); { const int had = hits(); tap(98, 208, 20); CHECK(app->chosen.count == 3 && hits() >= 3); shot("S6-other-pattern"); tap(136, 208); CHECK(hits() <= had + 1); app->undo(); app->undo(); }
+	press(key::B); CHECK(!app->selecting); app->selectPattern(0); wait(3); CHECK(same(*base)); tap(188, 208); tap(30, cy(0)); CHECK(app->chosen.count == 4); tap(20, 208); CHECK(app->chosen.count == 6); tap(20, 208); CHECK(!app->chosen.count); tap(cx(1), cy(4)); CHECK(!app->chosen.count && same(*base)); // an empty cell
+	tap(136, 208); CHECK(same(*base)); tap(56, 208); // nothing chosen: only advice
+	// by buttons
+	press(key::B); app->drumRow = KICK; app->step = 0; chord(key::Y, {key::Right, key::Right, key::Right, key::Right, key::Down}); CHECK(app->selecting && app->chosen.count == 3); shot("S7-by-buttons"); CHECK(!app->metronome);
+	chord(key::A, {key::Right, key::Down}); CHECK(app->pat().drums[SNARE][1] && app->pat().drums[RIM][5] == base->drums[SNARE][4]); CHECK(hits() == 6); app->undo(); wait(2); CHECK(same(*base));
+	chord(key::Y, {key::Left, key::Left, key::Left, key::Left, key::Left, key::Up, key::Up}); CHECK(app->chosen.count == 3); chord(key::A, {key::X, key::Y}); CHECK(app->clip.count == 3 && app->pat().drums[KICK][8]); chord(key::A, {key::B}); CHECK(!app->chosen.count); while (app->historyCount) app->undo(); wait(2); CHECK(same(*base));
+	press(key::B); CHECK(!app->selecting); press(key::Y); CHECK(app->metronome); press(key::Y); CHECK(!app->metronome);
+	// notes, in and out of a key
+	for (int key = 0; key < 2; key++) {
+		boot(); wait(190); tap(240, 40, 40); openDemo(0); CHECK(app->scene == Scene::Studio); app->selectTrack(T_CHORDS); app->stop(); wait(4); if (!key) { app->proj.scale = 0; app->rowCount = 0; wait(2); } *base = app->pat(); const int n = app->roll().count; CHECK(n > 3);
+		tap(207, 208); CHECK(app->selecting); tap(20, 208); CHECK(app->chosen.count == n); shot(key ? "S8-all-notes" : "S8-no-key"); app->step = app->chosen.item[0].start; app->pitch() = app->chosen.item[0].pitch; app->showPitch(); wait(1);
+		chord(key::A, {key::Up, key::Up, key::Down, key::Down}); CHECK(app->roll().count == n); { bool ok = true; for (int i = 0; i < n; i++) ok &= app->roll().at(base->synth[T_CHORDS - 1].notes[i].start, base->synth[T_CHORDS - 1].notes[i].pitch) >= 0; CHECK(ok); } // up and back again is where it was
+		{ Input i; i.down = i.held = key::A; frame(i); i.down = 0; for (int k = 0; k < 90; k++) { i.repeat = k % 2 ? 0 : key::Up; frame(i); } int top = 0; for (int k = 0; k < app->roll().count; k++) top = std::max<int>(top, app->roll().notes[k].pitch); CHECK(top <= NOTE_MAX && app->roll().count == n && app->chosen.count == n); for (int k = 0; k < 90; k++) { i.repeat = k % 2 ? 0 : key::Down; frame(i); } wait(2); CHECK(app->roll().count == n); } // against the ceiling and the floor
+		while (app->historyCount) app->undo();
+		wait(2); CHECK(same(*base)); tap(20, 208); tap(56, 208); app->selectTrack(T_LEAD); wait(2); CHECK(!app->chosen.count); const int lead = app->roll().count; tap(98, 208, 20); CHECK(app->roll().count > lead || app->chosen.count); app->selectTrack(T_DRUMS); wait(2); { auto now = std::make_unique<Pattern>(app->pat()); tap(98, 208); CHECK(same(*now)); } // not onto the drums
+	}
+	// variations
+	boot(); wait(190); tap(240, 40, 40); openDemo(0); wait(20); app->selectPattern(2); wait(2);
+	for (int t = 0; t < 4; t++) { app->selectTrack(t); wait(2); *base = app->pat(); const int undos = app->historyCount; tap(t ? 207 : 188, 208); tap(172, 208, 30); CHECK(app->menuOpen && app->page == Page::Vary); CHECK(!same(*base)); CHECK(heard.state == Play::Playing); { char n[32]; snprintf(n, sizeof n, "SV%d-vary", t); shot(n); }
+		*other = app->pat(); press(key::X); press(key::Right); CHECK(app->variation.amount == 1); tap(118, 220); CHECK(!same(*other)); tap(40, 220, 30); CHECK(!app->menuOpen && same(*base) && app->historyCount == undos); // cancelled
+		tap(172, 208, 30); press(key::Left); *other = app->pat(); press(key::A, 30); CHECK(!app->menuOpen && same(*other) && app->historyCount == undos + 1); app->undo(); wait(2); CHECK(same(*base)); press(key::B); app->stop(); wait(4); }
+	app->selectTrack(T_DRUMS); wait(2); tap(188, 208); drag(cx(8), cy(0), cx(15), cy(11)); wait(2); { const int n = app->chosen.count; CHECK(n > 0); } tap(172, 208, 30); shot("SW-part-of-it"); CHECK(!app->variation.whole); { bool kept = true; for (int d = 0; d < DRUMS; d++) for (int s = 0; s < 5; s++) kept &= app->pat().drums[d][s] == base->drums[d][s]; CHECK(kept); } press(key::B, 30); press(key::B);
+	// X, held: the whole screen by buttons
+	auto holdx = [&] { Input i; i.down = i.held = key::X; frame(i); i.down = 0; for (int k = 0; k < 24; k++) frame(i); wait(4); };
+	{ const int v = app->view; press(key::X); CHECK(app->view == (v + 1) % app->proj.patternCount); holdx(); CHECK(app->walk && app->view == (v + 1) % app->proj.patternCount); } shot("SX-walking"); press(key::Right); press(key::Right); press(key::Right); press(key::Right); press(key::A); CHECK(app->selecting && !app->walk); press(key::B);
+	holdx(); for (int i = 0; i < 5; i++) press(key::Up); shot("SX-header"); press(key::B); CHECK(!app->walk);
+	app->tab = Tab::Mixer; app->selectTrack(T_LEAD); wait(3); holdx(); shot("SY-pan"); { const int was = app->proj.mix[T_LEAD].pan; press(key::Left); CHECK(app->proj.mix[T_LEAD].pan == was - 1 || !was); press(key::Down); const int e = app->proj.mix[T_LEAD].echo; press(key::Right); CHECK(app->proj.mix[T_LEAD].echo == e + 1 || e == PARAM_MAX); } for (int i = 0; i < 3; i++) press(key::Down); shot("SY-echo"); press(key::B); press(key::Up); // the usual mixer again
+	// each slider of the SOUND tab, for the drums and an instrument
+	for (int t = 0; t < 2; t++) for (int view = 0; view < 3; view++) {
+		app->tab = Tab::Sound; app->selectTrack(t); app->soundView = view; app->drumRow = KICK; tap(2, 214); wait(3); auto before = std::make_unique<Project>(app->proj); std::vector<int> found;
+		press(key::Right); if (!t) { CHECK(app->drumRow != KICK); press(key::Right); press(key::Right); press(key::Up); press(key::Up); press(key::Up); }
+		for (int i = 0; i < 14; i++) press(key::Up, 2);
+		for (int i = 0; i < 14; i++) press(key::Right, 2);
+		for (int i = 0; i < 14; i++) { press(key::Down, 2); if (!ui::walkOnSlider()) continue; *before = app->proj; press(key::Left, 2); int at = app->headChange(*before, app->proj); if (at < 0) { press(key::Right, 2); at = app->headChange(*before, app->proj); } CHECK(at >= 0); size_t k = 0; while (k < sizeof(ProjectHead) && ((char*)static_cast<ProjectHead*>(before.get()))[k] == ((char*)static_cast<ProjectHead*>(&app->proj))[k]) k++; if (std::find(found.begin(), found.end(), int(k)) == found.end()) found.push_back(int(k)); }
+		const int want = t ? view == 0 ? 4 : view == 1 ? 3 : 2 : view == 0 ? 3 : view == 1 ? 2 : 1; printf("      track %d view %d: %zu sliders\n", t, view, found.size()); CHECK(int(found.size()) == want); { char n[32]; snprintf(n, sizeof n, "SZ-%d-%d", t, view); shot(n); }
+	}
+	app->tab = Tab::Edit; app->openMenu(Page::Patterns); wait(20); holdx(); shot("SY-patterns"); { const int n = app->proj.patternCount; press(key::A, 5); CHECK(app->proj.patternCount == n + 1); } press(key::B); CHECK(app->menuOpen && !app->walk); press(key::B, 20); CHECK(!app->menuOpen);
+	// anything goes, in any order, with everything held at once
+	srand(5); for (int k = 0; k < 6000; k++) { Input i; static const uint32_t pads[] = {key::A, key::B, key::X, key::Y, key::Left, key::Right, key::Up, key::Down, key::L, key::R}; static uint32_t heldNow = 0; const uint32_t was = heldNow; if (rand() % 3 == 0) heldNow ^= pads[rand() % 10]; i.held = heldNow; i.down = heldNow & ~was; i.repeat = i.down | (k % 4 ? 0 : heldNow); i.touching = k / 40 % 3 == 0; i.tx = rand() % 320; i.ty = 30 + rand() % 210; if (i.touching && k % 40) { static int lx, ly; if (k % 40 == 1) { lx = i.tx; ly = i.ty; } i.tx = lx + rand() % 60 - 30; i.ty = ly + rand() % 40 - 20; } if (app->scene != Scene::Studio) break; if (k % 200 == 0) { app->menuOpen = false; app->tab = Tab::Edit; app->selectTrack(rand() % app->proj.tracks()); if (!app->selecting) app->selStart(); } frame(i);
+		for (auto& l : app->pat().synth) for (int n = 0; n < l.count; n++) if (l.notes[n].start + l.notes[n].len > app->pat().steps() || l.notes[n].pitch > NOTE_MAX || l.notes[n].pitch < NOTE_MIN || !l.notes[n].len) { CHECK(!"a note went astray"); k = 9999; break; } }
 	}
 	if (tenth) { // --- the book
 	storage::writeSettings("1 0 1 1 1 1\nartist NEON FOX\nupdates 0 0 0\nversion " CHIPWAVE_VERSION "\n");

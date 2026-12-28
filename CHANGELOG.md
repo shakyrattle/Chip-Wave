@@ -3,6 +3,18 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.20
+
+- **Select, copy and paste:** draw a box around notes or drum hits, then drag them together, copy them into another bar,
+  pattern or track, or delete them. SELECT is at the bottom of the EDIT tab, on instruments it is the dotted box.
+- **VARY keeps a loop fresh:** it changes a few notes or hits of your selection or of the whole track. You hear it right away,
+  then keep it, roll for another, or cancel.
+- **No stylus needed any more:** hold X in the studio, and the D-Pad goes to every button and slider on the screen. In the
+  SOUND tab it always does.
+- **Select with the buttons too:** hold Y and use the D-Pad to draw a box, then hold A to move it. With A held, X copies, Y
+  pastes and B deletes.
+- Five new pages in HELP.
+
 ## 0.19
 
 - **A longer first song with Blip:** after the beat and the melody, learn drum rolls, let the generator write a second beat,

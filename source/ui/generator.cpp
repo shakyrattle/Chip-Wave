@@ -75,6 +75,7 @@ void App::closeGenerator(bool keep) {
 	}
 	remember(view, genBase); // one undo step brings back what was there
 	touched();
+	if (page == Page::Vary) { toast("VARIATION KEPT!", pal::mint); return; }
 	if (track != T_DRUMS) { frameNotes(); buildRows(); showPitch(); }
 	toast(track == T_DRUMS ? "NEW BEAT ADDED!" : "NEW NOTES ADDED!", pal::mint);
 }

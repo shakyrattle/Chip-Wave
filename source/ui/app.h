@@ -29,7 +29,7 @@ constexpr Color patternColor(int i) {
 
 enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link, Update, Rescue };
 enum class Tab { Jam, Edit, Sound, Mixer, Song };
-enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export, Details, Part }; // overlay pages
+enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export, Details, Part, Vary }; // overlay pages
 enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift, LessonUnsaved, DeleteSound };
 enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Pick, RenamePick, ArtistPick, Relist, Lesson, Rescue, Restart, SaveSound, Quit };
 // The guided first song, one step after the other.
@@ -94,6 +94,36 @@ private:
 	void drawMixer();
 	void drawSong();
 	void studioKeys(uint32_t down, uint32_t repeat, uint32_t held);
+	// --- select.cpp: many notes at once, variations, and walking over the screen with the buttons
+	enum class Sel { None, Box, Move };
+	struct Bunch { bool drums = false; int count = 0; Note item[DRUMS * MAX_STEPS]; };
+	const char* selNames(int n) const;
+	int selRow() const;
+	void selStart();
+	void selStop();
+	void selClear();
+	void selSettle();
+	void selCheck();
+	bool isChosen(const Note& n) const;
+	void selBox(int s0, int r0, int s1, int r1);
+	void selAll();
+	void selLift(int s, int row, bool keys);
+	void selPlace(int ds, int dp);
+	void selDrop();
+	void selTouch(int s, int row);
+	void selDrag(int s, int row);
+	bool selHand(uint32_t down, uint32_t held, int dx, int dy);
+	void selCopy();
+	void selPaste();
+	void selDelete();
+	void drawSelTools();
+	static void drawSelBox(int x, int y, int w, int h);
+	void openVary();
+	void vary();
+	void varyKeys(uint32_t down, int dx);
+	void drawVary();
+	void holdX(Input& in);
+	void seedSound();
 	// --- monitor.cpp: top screen of the studio
 	void drawMonitor();
 	void drawScope(int x, int y, int w, int h, int cols);
@@ -408,6 +438,21 @@ private:
 	int historyTop = 0, historyCount = 0, redoCount = 0; // undone steps wait above the top
 	bool touching = false;
 	bool gesture = false; // one snapshot per touch or button press
+
+	// selecting
+	bool selecting = false;
+	Sel selMode = Sel::None;
+	bool selKeys = false;     // the buttons are doing it
+	int selS = 0, selR = 0, selS1 = 0, selR1 = 0; // where it was picked up, or the box, in steps and rows
+	int selDs = 0, selDp = 0; // moved so far
+	int selView = 0, selTrack = 0;
+	int boxing = 0;           // Y is held: 1 = nothing yet, 2 = drawing a box
+	bool selHit[DRUMS][MAX_STEPS] = {};
+	Bunch chosen, lifted, clip; // the clip outlives patterns, tracks and projects
+	Pattern liftBase;         // the pattern without what is being carried
+	Variation variation;
+	bool walk = false, soundWalk = false; // the D-Pad goes from button to button; the SOUND tab always works that way
+	int walkWhere = 0, xHold = -1, stripX = 6;
 
 	// what is sounding
 	BlockInfo now;

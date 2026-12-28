@@ -1,4 +1,5 @@
 #include "widgets.h"
+#include <cstdlib>
 #include <cstring>
 
 namespace ui {
@@ -10,9 +11,24 @@ static int sx, sy, heldFrames;
 static bool doubled = false; // the touch in progress is the second half of a double tap
 static uint32_t lastTap = 0;
 
+struct Stop { int x, y, w, h; bool slide; bool operator==(const Stop&) const = default; };
+static constexpr int STOPS = 96;
+static Stop stops[2][STOPS], here = {}; // as drawn in the last frame and in this one; the one in focus
+static int stopCount[2] = {}, fresh = 0, slideBy = 0;
+static bool walking = false, walkPress = false;
+static bool stop(int x, int y, int w, int h, bool slide) { // true: this one is in focus
+	const Stop s = {x, y, w, h, slide};
+	if (!enabled) return false;
+	if (stopCount[fresh] < STOPS) stops[fresh][stopCount[fresh]++] = s;
+	return walking && s == here;
+}
+
 void frame(const Input& i) {
 	ticks++;
 	in = i;
+	fresh ^= 1;
+	stopCount[fresh] = slideBy = 0;
+	walking = walkPress = false;
 	started = in.touching && !wasTouching;
 	wasTouching = in.touching;
 	if (started) {
@@ -101,20 +117,22 @@ static bool body(int x, int y, int w, int h, Color fill, const char* label, int 
 	return pressed;
 }
 bool button(int x, int y, int w, int h, Color fill, const char* label, int iconId, Style st, bool focus) {
-	bool mine = startedIn(x, y, w, h);
-	body(x, y, w, h, fill, label, iconId, st, mine);
+	const bool mine = startedIn(x, y, w, h), hit = (stop(x, y, w, h, false) && walkPress) || (mine && started);
+	body(x, y, w, h, fill, label, iconId, st, mine || hit);
 	if (focus) focusRing(x, y, w, h);
-	if (mine && started && onPress) onPress();
-	return mine && started;
+	if (hit && onPress) onPress();
+	return hit;
 }
 bool holdButton(int x, int y, int w, int h, Color fill, const char* label) {
 	bool mine = startedIn(x, y, w, h);
-	body(x, y, w, h, fill, label, -1, Normal, mine);
-	return mine && (started || (heldFrames > 20 && heldFrames % 4 == 0));
+	const bool hit = stop(x, y, w, h, false) && walkPress;
+	body(x, y, w, h, fill, label, -1, Normal, mine || hit);
+	return hit || (mine && (started || (heldFrames > 20 && heldFrames % 4 == 0)));
 }
 bool slider(int x, int y, int w, int value, int max, Color fill, int* out, int def) {
 	bool mine = startedIn(x - 6, y - 4, w + 12, 16);
 	int before = value;
+	if (stop(x, y - 2, w, 13, true)) value = value + slideBy < 0 ? 0 : value + slideBy > max ? max : value + slideBy;
 	if (mine) {
 		value = doubled ? def : ((in.tx - x) * max + w / 2) / w;
 		value = value < 0 ? 0 : value > max ? max : value;
@@ -169,7 +187,45 @@ bool fader(int x, int y, int w, int h, int value, int max, Color fill, float lev
 	*out = value;
 	return value != before;
 }
-void focusRing(float x, float y, float w, float h) {
+static void ring(float x, float y, float w, float h);
+void focusRing(float x, float y, float w, float h) { if (!walking) ring(x, y, w, h); } // one at a time
+void drawWalk() { if (walking && here.w) ring(here.x, here.y, here.w, here.h); }
+bool walkAt(int x, int y) { return walking && here.x == x && here.y == y; }
+bool walkOnSlider() { return here.slide; }
+static int gap(int a, int an, int b, int bn) { return a + an <= b ? b - a - an : b + bn <= a ? a - b - bn : 0; } // between two stretches
+void walkTo(int x, int y) {
+	int best = 1 << 30;
+	for (int i = 0; i < stopCount[fresh ^ 1]; i++) {
+		const Stop& s = stops[fresh ^ 1][i];
+		const int dx = gap(s.x, s.w, x, 1), dy = gap(s.y, s.h, y, 1), far = dx * dx + dy * dy;
+		if (far < best) { best = far; here = s; }
+	}
+}
+void walk(int dx, int dy, bool press) {
+	const Stop* l = stops[fresh ^ 1];
+	const int n = stopCount[fresh ^ 1];
+	bool there = false;
+	for (int i = 0; i < n; i++) there |= l[i] == here;
+	if (!there) { walkTo(here.x + here.w / 2, here.y + here.h / 2); press = false; } // it is gone: the closest one, but it isn't what A was meant for
+	walking = true;
+	walkPress = press;
+	if (here.slide && dx) { slideBy = dx; return; }
+	if (!dx && !dy) return;
+	if (dy) dx = 0;
+	int best = 1 << 30;
+	Stop to = here;
+	for (int i = 0; i < n; i++) {
+		const Stop& s = l[i];
+		const int ahead = dx ? (dx > 0 ? s.x - here.x - here.w : here.x - s.x - s.w) : dy > 0 ? s.y - here.y - here.h : here.y - s.y - s.h;
+		if (ahead < -4 || s == here) continue; // neighbours may touch
+		const int side = dx ? gap(s.y, s.h, here.y, here.h) : gap(s.x, s.w, here.x, here.w);
+		const int off = dx ? abs(s.y + s.h / 2 - here.y - here.h / 2) : abs(s.x + s.w / 2 - here.x - here.w / 2);
+		const int far = (ahead < 0 ? 0 : ahead) * 4 + side * 12 + off;
+		if (far < best) { best = far; to = s; }
+	}
+	here = to;
+}
+static void ring(float x, float y, float w, float h) {
 	int g = 2 + (ticks / 16) % 2; // corner brackets that breathe
 	x -= g; y -= g; w += 2 * g; h += 2 * g;
 	const int n = 5;

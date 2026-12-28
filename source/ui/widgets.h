@@ -46,4 +46,11 @@ bool slider(int x, int y, int w, int value, int max, Color fill, int* out, int d
 bool fader(int x, int y, int w, int h, int value, int max, Color fill, float level, int* out, int def); // vertical, with a level meter
 bool scrollbar(int x, int y, int w, int h, int& pos, int total, int shown); // `shown` of `total` rows fit; drag it, or tap where to go
 void focusRing(float x, float y, float w, float h);
+
+// Walking: the D-Pad goes from widget to widget, whatever is on screen. Left and right change a slider.
+void walk(int dx, int dy, bool press); // every frame while walking, before the widgets are drawn
+void walkTo(int x, int y);             // starts at the widget closest to this point
+bool walkAt(int x, int y);             // is this one in focus?
+bool walkOnSlider();
+void drawWalk();                       // the ring, above everything
 }

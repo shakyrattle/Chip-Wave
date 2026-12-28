@@ -167,12 +167,18 @@ const char* App::hint(char* b, int size) {
 		case Page::Share: return "SONGS ARE MORE FUN WITH FRIENDS!";
 		case Page::Transpose: return "SING ALONG! FIND THE HEIGHT THAT FITS.";
 		case Page::Generate: return track != T_DRUMS && !keysLast ? (ticks / 300 % 2 ? "LOCK THE CHORDS YOU LOVE, THEN ROLL." : "TAP A CHORD TO HEAR IT.") : "X ROLLS THE DICE, Y PLAYS, A KEEPS IT.";
+		case Page::Vary: return "X ROLLS THE DICE, Y PLAYS, A KEEPS IT.";
 		case Page::Key: return proj.scale ? "EVERY NOTE IN THE KEY WILL SOUND RIGHT!" : "NO KEY: USE ANY NOTE YOU LIKE.";
 		case Page::Part: return "FILLS LEAD IN, FADES EASE OUT. LAYER IT UP!";
 		case Page::Instruments: return erasing ? "BE SURE! THIS ONE HAS NO UNDO." : bank ? "YOUR SOUNDS, READY FOR EVERY SONG!" : adding ? "PICK A NEW FRIEND FOR THE BAND!" : "SAME NOTES, NEW SOUND. TRY A FEW!";
 		case Page::Help: break; // it has the top screen to itself
 		case Page::Confirm: return "NO RUSH, TAKE A SECOND TO DECIDE.";
 		case Page::Patterns: return "COPY A PATTERN TO MAKE A VARIATION OF IT.";
+	}
+	if (tab == Tab::Edit && selecting) {
+		if (chosen.count && ticks / 240 % 2) { snprintf(b, size, "%d %s CHOSEN.", chosen.count, selNames(chosen.count)); return b; }
+		if (keysLast) return !chosen.count ? "HOLD Y AND USE THE D-PAD TO DRAW A BOX." : ticks / 480 % 2 ? "HOLD A: X COPIES, Y PASTES, B DELETES." : "HOLD A AND USE THE D-PAD TO MOVE IT.";
+		return !chosen.count ? "DRAW A BOX AROUND WHAT YOU WANT." : ticks / 480 % 2 ? "VARY CHANGES IT A LITTLE. TRY IT!" : "DRAG IT TO MOVE IT, OR COPY AND PASTE.";
 	}
 	if (held.mode != Grab::None || (tab == Tab::Edit && track != T_DRUMS && !keysLast && touchHeld())) {
 		int i = roll().at(step, pitch());
@@ -188,7 +194,7 @@ const char* App::hint(char* b, int size) {
 	}
 	int turn = ticks / 420;
 	switch (tab) {
-	case Tab::Mixer: return turn % 3 == 2 ? "D-PAD PICKS A TRACK AND SETS ITS VOLUME." : turn % 3 ? "THE TOP SLIDERS PAN FROM LEFT TO RIGHT." : "THE BLUE SLIDERS SEND A TRACK TO THE ECHO!";
+	case Tab::Mixer: return turn % 4 == 3 ? "NO STYLUS? HOLD X TO REACH EVERY SLIDER." : turn % 3 == 2 ? "D-PAD PICKS A TRACK AND SETS ITS VOLUME." : turn % 3 ? "THE TOP SLIDERS PAN FROM LEFT TO RIGHT." : "THE BLUE SLIDERS SEND A TRACK TO THE ECHO!";
 	case Tab::Song: return turn % 3 == 2 ? "EDIT PART MUTES TRACKS, FADES AND FILLS." : turn % 3 ? "HOLD A PART, THEN DRAG IT TO MOVE IT." : "LINE UP PATTERNS TO BUILD A WHOLE SONG!";
 	case Tab::Sound: if (soundView == MOVE) return track == T_DRUMS ? "PICK ANOTHER TRACK TO MAKE IT PUMP." : turn % 3 == 2 ? "A SLOW PITCH WOBBLE SOUNDS LIKE OLD TAPE." : turn % 3 ? "WOBBLE FOLLOWS THE BEAT. PICK ITS SPEED." : "PUMP MAKES ROOM FOR EVERY KICK!";
 		if (soundView == FILTER) return turn % 3 == 2 ? "IN JAM, THE CIRCLE PAD SWEEPS THE FILTER!" : turn % 3 ? "TAP WAVE AGAIN FOR A FASTER WOBBLE." : "DRAW IN THE BOX TO OPEN AND CLOSE THE SOUND.";
@@ -205,10 +211,12 @@ const char* App::hint(char* b, int size) {
 		if (pat().empty()) return "FRESH PATTERN! TAP A STEP TO DROP A BEAT.";
 		if (hitOpen) return turn % 2 ? "A LATE SNARE FEELS LAZY, AN EARLY ONE HURRIES." : "ROLLS MAKE HATS RATTLE. X3 IS TRAP STYLE!";
 		static const char* tips[] = {"HOLD A STEP FOR ROLLS AND TIMING!", "DRAG ALONG A ROW TO PAINT LOTS OF STEPS.", "TAP + BAR TO MAKE THIS PATTERN LONGER.",
-			"TAP THE TEMPO FOR SWING AND TIME SIGNATURE.", "OOPS? THE CURLED ARROWS UNDO AND REDO."};
-		return tips[turn % 5];
+			"TAP THE TEMPO FOR SWING AND TIME SIGNATURE.", "OOPS? THE CURLED ARROWS UNDO AND REDO.",
+			"SELECT LETS YOU MOVE AND COPY MANY AT ONCE.", "HOLD X TO REACH EVERY BUTTON WITH THE D-PAD."};
+		return tips[turn % 7];
 	}
 	static const char* tips[] = {"TAP TO ADD A NOTE, DRAG SIDEWAYS TO STRETCH IT.", "TAP A NOTE TO REMOVE IT, DRAG IT TO MOVE IT.",
-		"TAP KEY TO SHOW ONLY NOTES THAT FIT TOGETHER.", "NEED AN IDEA? TAP GEN AND I'LL HELP!", "HOLD A AND USE THE D-PAD TO SHAPE A NOTE.", "SLIDE BENDS A NOTE IN FROM THE ONE BEFORE."};
-	return tips[turn % 6];
+		"TAP KEY TO SHOW ONLY NOTES THAT FIT TOGETHER.", "NEED AN IDEA? TAP GEN AND I'LL HELP!", "HOLD A AND USE THE D-PAD TO SHAPE A NOTE.", "SLIDE BENDS A NOTE IN FROM THE ONE BEFORE.",
+		"THE DOTTED BOX LETS YOU COPY MANY NOTES.", "HOLD X TO REACH EVERY BUTTON WITH THE D-PAD."};
+	return tips[turn % 8];
 }
