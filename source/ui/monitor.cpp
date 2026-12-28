@@ -154,10 +154,11 @@ const char* App::hint(char* b, int size) {
 	if (!audio::ok()) return "SOUND CAN'T START. THE LAST HELP PAGE SHOWS HOW.";
 	if (menuOpen) switch (page) {
 		case Page::Main: return cardOk ? "SAVE OFTEN, SLEEP WELL!" : "NO SD CARD. MUSIC LASTS UNTIL YOU QUIT.";
-		case Page::Load: return deleting ? "CAREFUL! DELETED PROJECTS ARE GONE FOR GOOD." : !cardOk ? "NO SD CARD FOUND, BUT THE DEMOS WORK!" : "PICK A PROJECT TO OPEN.";
+		case Page::Load:
+		case Page::Details:
+		case Page::Export: break; // these have the top screen to themselves
 		case Page::Timing: return "SWING MAKES A BEAT LEAN BACK AND GROOVE.";
 		case Page::Share: return "SONGS ARE MORE FUN WITH FRIENDS!";
-		case Page::Export: return exportState == Export::Running ? "SHH, RECORDING IN PROGRESS..." : exportState == Export::Finished ? "TA-DA! COPY IT FROM THE SD CARD." : "HMM, THAT DIDN'T WORK.";
 		case Page::Transpose: return "SING ALONG! FIND THE HEIGHT THAT FITS.";
 		case Page::Generate: return track != T_DRUMS && !keysLast ? (ticks / 300 % 2 ? "LOCK THE CHORDS YOU LOVE, THEN ROLL." : "TAP A CHORD TO HEAR IT.") : "X ROLLS THE DICE, Y PLAYS, A KEEPS IT.";
 		case Page::Key: return proj.scale ? "EVERY NOTE IN THE KEY WILL SOUND RIGHT!" : "NO KEY: USE ANY NOTE YOU LIKE.";

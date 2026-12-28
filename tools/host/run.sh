@@ -30,6 +30,8 @@ mkdir -p "$OUT/run-up1" "$OUT/run-up2"
 (cd "$OUT/run-ui4" && ../shots_bin ../shots --part4 > ../4-ui4.log 2>&1) & PIDS="$PIDS $!"
 rm -rf "$OUT/run-ui5"; mkdir -p "$OUT/run-ui5"
 (cd "$OUT/run-ui5" && ../shots_bin ../shots --lesson > ../4-ui5.log 2>&1) & PIDS="$PIDS $!"
+rm -rf "$OUT/run-ui6"; mkdir -p "$OUT/run-ui6"
+(cd "$OUT/run-ui6" && ../shots_bin ../shots --projects > ../4-ui6.log 2>&1) & PIDS="$PIDS $!"
 for b in 90 120 150 175; do # a player with uneven timing, recorded in JAM
 	rm -rf "$OUT/run-p$b"; mkdir -p "$OUT/run-p$b"
 	(cd "$OUT/run-p$b" && ../shots_bin . --player $b > ../6-player$b.log 2>&1) & PIDS="$PIDS $!"

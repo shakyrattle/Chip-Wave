@@ -29,9 +29,9 @@ constexpr Color patternColor(int i) {
 
 enum class Scene { Splash, Welcome, Title, Studio, Player, Settings, Link, Update, Rescue };
 enum class Tab { Jam, Edit, Sound, Mixer, Song };
-enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export }; // overlay pages
+enum class Page { Main, Load, Help, Confirm, Patterns, Timing, Key, Instruments, Generate, Transpose, Share, Export, Details }; // overlay pages
 enum class Ask { NewUnsaved, LoadUnsaved, TitleUnsaved, Overwrite, DeletePattern, DeleteFile, RemoveTrack, OpenGift, LessonUnsaved };
-enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Lesson, Rescue, Restart, Quit };
+enum class Todo { None, Rename, Artist, DefaultArtist, Save, Overwrite, OpenList, Load, Continue, NewProject, Title, OpenPlayer, PlayTrack, SaveSettings, DeleteFile, ExportWav, ExportMidi, KeepGift, Pick, RenamePick, ArtistPick, Relist, Lesson, Rescue, Restart, Quit };
 // The guided first song, one step after the other.
 enum class Lesson { Off, Kick, Play, Snare, Hats, ChordTab, Chords, LeadTab, Melody, Finale };
 struct Box { int x, y, w, h; };
@@ -44,6 +44,8 @@ struct Settings {
 	int updates = 1, lookedOn = 0;  // look for new versions daily; the day of the last look
 	char news[update::VERSION_LEN + 1] = ""; // a newer version that was found
 };
+
+void tidyName(const char* from, char (&to)[NAME_LEN + 1]); // only what the pixel font can show, trimmed
 
 class App {
 public:
@@ -99,8 +101,14 @@ private:
 	// --- share.cpp: export, and song transfer between two consoles
 	enum class Export { Idle, Running, Finished, Failed };
 	enum class Show { Look, Meet, Ready, Fly, Win, Oops };
+	void drawLinkTop();
+	void drawLinkBottom();
+	// --- exporting.cpp
 	void drawShare();
 	void drawExport();
+	void drawExportTop();
+	void writeMidi();
+	const Pattern* songStep(int step, int& at);
 	void beginExport(bool asWav);
 	void pumpExport(); // renders a little more, once per frame
 	void endExport(bool ok);
@@ -113,8 +121,28 @@ private:
 	void keepGift();
 	void openGift();
 	void chirp(int pitch);
-	void drawLinkTop();
-	void drawLinkBottom();
+	// --- projects.cpp: the shelf, and the song picked from it
+	Project& subject() { return picked ? spare : proj; } // what is exported or sent
+	int shelfOf(int item) const;
+	int shelfCount(int s) const;
+	int shelfItem(int s, int k) const;
+	void showItem(int item);
+	void keepFocus();
+	void turnShelf(int s);
+	void relist(const char* file = nullptr);
+	bool openInStudio(const char* file) const;
+	void pickSong();
+	void keepPick();
+	void renamePick();
+	void listenPick();
+	void hushPick();
+	void tempoPick(int by);
+	void doPick(int what);
+	void shelfKeys(uint32_t down, int dx, int dy);
+	void detailKeys(uint32_t down, int dx, int dy);
+	void drawShelf();
+	void drawDetails();
+	void drawShelfTop();
 	// --- upgrade.cpp: new versions
 	enum class Trip { Look, Same, Found, Fly, Land, Oops };
 	void updateNews();     // every frame: the quiet daily look
@@ -334,7 +362,10 @@ private:
 	storage::Entry files[storage::LIST_MAX];
 	int fileCount = 0;
 	int loadIndex = 0;
-	bool deleting = false;    // the load page deletes instead
+	int shelf = 0;            // my songs, received, demos
+	bool picked = false;      // `spare` holds the song from the shelf that the pop-up is about
+	bool pickDirty = false, listening = false; // changed but not written yet; playing it
+	int pickTime = 0;
 	bool cardOk = true;
 	char lastFile[NAME_LEN + 1] = "";
 	Todo todo = Todo::None;
@@ -344,6 +375,12 @@ private:
 	FILE* exportFile = nullptr;
 	const char* exportExt = "";
 	Export exportState = Export::Idle;
+	static constexpr int HILLS = 100;
+	uint8_t exportWave[HILLS] = {}; // how loud the song is, start to end, as it is recorded
+	int exportTime = 0, exportHop = 0;
+	float exportUp = 0, exportY = 0; // progress as shown
+	bool exportFull = false;         // all rendered; the show may still be running
+	bool linkFromShelf = false;
 	Transfer transfer;
 	Show show = Show::Look;
 	Scene linkBack = Scene::Title;

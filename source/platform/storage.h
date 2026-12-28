@@ -4,11 +4,15 @@
 #include <cstdio>
 
 namespace storage {
-constexpr int LIST_MAX = 64;
-struct Entry { char name[NAME_LEN + 1]; };
+constexpr int LIST_MAX = 200;
+struct Entry { char name[NAME_LEN + 1], from[NAME_LEN + 1]; }; // from: who sent it, "" if nobody did
 bool ready(); // creates the folder; re-checked on every call, so a late card is picked up
 bool exists(const char* name);
+void fileName(const char* name, char (&file)[NAME_LEN + 1]); // the file a project of this name is kept in
 FileResult save(const Project& p);
+FileResult saveAs(const Project& p, const char* file, bool remember); // keeps the file's name, whatever the project's is
+FileResult renameProject(const char* file, const Project& p); // p carries the new name; the old file goes once the new one is there
+bool setReceived(const char* file, const char* from); // remembers who sent it; "" forgets
 FileResult load(const char* file, Project& out, bool remember = true); // `file` as list() gives it
 FileResult erase(const char* file); // permanent; `file` as list() gives it
 int list(Entry* out, int max); // sorted by name

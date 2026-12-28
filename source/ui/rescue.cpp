@@ -31,6 +31,7 @@ void App::dropBackup() {
 }
 void App::quit() {
 	if (exportState == Export::Running) endExport(false); // no half-written files
+	keepPick();
 	if (!inProject() || !dirty || (!unkept && !storage::backupBusy())) return;
 	if (held.mode != Grab::None) drop();
 	if (menuOpen && page == Page::Generate) closeGenerator(false);

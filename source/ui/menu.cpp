@@ -5,11 +5,11 @@
 #include <cstring>
 
 using namespace ui;
-static constexpr int LOAD_ROWS = 6, HELP_PAGES = 4;
+static constexpr int HELP_PAGES = 4;
 
 void App::openMenu(Page p) {
 	menuOpen = true;
-	fromMenu = false;
+	fromMenu = picked = false;
 	page = p;
 	focus = scroll = 0;
 	meterBase = keyFromGen = false;
@@ -25,7 +25,9 @@ void App::openMenu(Page p) {
 	else cardOk = storage::ready();
 }
 void App::closePage() {
-	if (page == Page::Export) { if (exportState == Export::Running) endExport(false); exportState = Export::Idle; page = Page::Share; focus = 0; return; }
+	if (page == Page::Export) { if (exportState == Export::Running) endExport(false); exportState = Export::Idle; page = picked ? Page::Details : Page::Share; focus = picked ? 1 : 0; return; }
+	if (page == Page::Share && picked) { page = Page::Details; focus = 1; return; }
+	if (page == Page::Details) { hushPick(); picked = false; page = Page::Load; showItem(loadIndex); return; }
 	if (page == Page::Transpose) { openMenu(Page::Key); return; }
 	if (page == Page::Key && keyFromGen) { page = Page::Generate; keyFromGen = false; focus = 0; regenerate(); return; }
 	if (page == Page::Generate) closeGenerator(false);
@@ -43,14 +45,13 @@ void App::ask(Ask a) {
 	asking = a;
 	askFrom = page;
 	page = Page::Confirm;
-	if (a == Ask::DeleteFile) loadIndex = focus;
 	focus = 0; // the safe choice
 }
 
 void App::answer(bool yes) {
 	if (asking == Ask::OpenGift) { menuOpen = false; if (yes) openGift(); return; }
 	page = askFrom;
-	focus = asking == Ask::DeletePattern ? view : asking == Ask::DeleteFile ? loadIndex : asking == Ask::RemoveTrack ? proj.synth[track - 1].kind : 0;
+	focus = asking == Ask::DeletePattern ? view : asking == Ask::DeleteFile ? 3 : asking == Ask::RemoveTrack ? proj.synth[track - 1].kind : 0;
 	if (!yes) return;
 	switch (asking) {
 	case Ask::NewUnsaved: todo = Todo::NewProject; break;
@@ -90,7 +91,7 @@ void App::moveList(int dx, int dy, int rows) {
 void App::menuKeys(uint32_t down, uint32_t rep) {
 	activate = down & key::A;
 	bool back = down & (key::B | key::Select);
-	if ((down & key::Start) && scene == Scene::Studio) page == Page::Generate ? listen() : playPause();
+	if ((down & key::Start) && scene == Scene::Studio && !picked && page != Page::Load && page != Page::Export) page == Page::Generate ? listen() : playPause();
 	int dx = (rep & (key::Right | key::PadRight) ? 1 : 0) - (rep & (key::Left | key::PadLeft) ? 1 : 0);
 	int dy = (rep & (key::Down | key::PadDown) ? 1 : 0) - (rep & (key::Up | key::PadUp) ? 1 : 0);
 	if (back) {
@@ -102,11 +103,9 @@ void App::menuKeys(uint32_t down, uint32_t rep) {
 		if (dx) focus ^= 1;
 		focus = (focus + dy * 2 + 8) % 8;
 		break;
-	case Page::Load:
-		moveList(dx, dy, LOAD_ROWS);
-		if ((down & key::X) && fileCount) deleting = !deleting;
-		break;
-	case Page::Share: focus = (focus + dy + 3) % 3; break;
+	case Page::Load: shelfKeys(down, dx, dy); break;
+	case Page::Details: detailKeys(down, dx, dy); break;
+	case Page::Share: focus = picked ? (focus + (dy != 0)) % 2 : (focus + dy + 3) % 3; break;
 	case Page::Export: break;
 	case Page::Timing:
 		if (down & key::Y) toggleMetronome();
@@ -155,9 +154,8 @@ static void title(const char* s, Color c) {
 	textC(160, 11, s, pal::ink, 2);
 }
 
-// The files on the card, then the demos. Used for loading and by the music player.
+// The files on the card, then the demos, for the music player.
 int App::songList(int y, int rows, int current) {
-	const bool del = menuOpen && deleting;
 	const bool act = activate;
 	activate = false;
 	int n = listCount(), pick = -1;
@@ -166,10 +164,10 @@ int App::songList(int y, int rows, int current) {
 		int k = scroll + i, ry = y + 4 + i * 26;
 		bool pressed = startedIn(10, ry, 268, 25), sel = pressed || (keysLast && focus == k);
 		if (i) gfx::rect(12, ry - 1, 264, 1, pal::mist);
-		if (sel || k == current) blob(10, ry, 268, 24, 3, pressed || (del && !isDemo(k)) ? pal::pink : k == current ? pal::mint : pal::lemon);
+		if (sel || k == current) blob(10, ry, 268, 24, 3, pressed ? pal::pink : k == current ? pal::mint : pal::lemon);
 		if (sel && k == current && !pressed) focusRing(12, ry + 2, 264, 20);
-		icon(k == current ? S_PLAY : isDemo(k) ? S_LEAD : del ? S_TRASH : S_DISK, 24, ry + 12, isDemo(k) || del ? pal::coral : pal::inkSoft);
-		text(38, ry + 9, listName(k), del && isDemo(k) ? pal::grey : pal::ink);
+		icon(k == current ? S_PLAY : isDemo(k) ? S_LEAD : S_DISK, 24, ry + 12, isDemo(k) ? pal::coral : pal::inkSoft);
+		text(38, ry + 9, listName(k), pal::ink);
 		if (isDemo(k)) text(272 - textW("DEMO"), ry + 9, "DEMO", pal::coral);
 		if ((pressed && touchStarted()) || (act && focus == k)) pick = k;
 	}
@@ -451,7 +449,7 @@ void App::drawMenu() {
 		struct Item { const char* label; int icon; Color c; };
 		static const Item items[] = {
 			{"RENAME", S_PENCIL, pal::lemon}, {"ARTIST", S_LEAD, pal::lilac}, {"SAVE", S_DISK, pal::mint},
-			{"LOAD", S_FOLDER, pal::aqua}, {"SHARE", S_SHARE, pal::pink}, {"HELP", S_HELP, pal::peach},
+			{"MY PROJECTS", S_FOLDER, pal::aqua}, {"SHARE", S_SHARE, pal::pink}, {"HELP", S_HELP, pal::peach},
 			{"NEW PROJECT", S_NEW, pal::paper}, {"TITLE SCREEN", S_HOME, pal::paper},
 		};
 		for (int i = 0; i < 8; i++) {
@@ -474,22 +472,8 @@ void App::drawMenu() {
 		if (button(85, 208, 150, 25, pal::mint, "BACK TO THE MUSIC")) menuOpen = false;
 		break;
 	}
-	case Page::Load: {
-		title(deleting ? "DELETE" : "LOAD", deleting ? pal::pink : pal::aqua);
-		int pick = songList(38, LOAD_ROWS, -1);
-		if (pick >= 0 && deleting) {
-			if (isDemo(pick)) toast("THE DEMOS STAY WITH YOU", pal::peach);
-			else ask(Ask::DeleteFile);
-		} else if (pick >= 0) {
-			loadIndex = pick;
-			if (scene == Scene::Studio && dirty) ask(Ask::LoadUnsaved);
-			else todo = Todo::Load;
-		}
-		if (button(6, 208, 90, 25, pal::paper, "BACK")) closePage();
-		if (button(212, 208, 102, 25, pal::aqua, "RECEIVE", S_WIFI)) { startLink(false); break; }
-		if (button(104, 208, 100, 25, deleting ? pal::lemon : pal::pink, deleting ? "DONE" : "DELETE", S_TRASH, fileCount ? Normal : Dim) && fileCount) deleting = !deleting;
-		break;
-	}
+	case Page::Load: activate = act; drawShelf(); break;
+	case Page::Details: activate = act; drawDetails(); break;
 	case Page::Patterns: drawPatterns(); break;
 	case Page::Share: activate = act; drawShare(); break;
 	case Page::Export: activate = act; drawExport(); break;
@@ -553,7 +537,7 @@ void App::drawMenu() {
 		const char* const* l = lines[int(asking)];
 		card(16, 50, 288, 134, pal::paper, pal::inkSoft, 6);
 		textShadow(160 - textW(l[0], 2) / 2, 68, l[0], pal::ink, pal::pink, 2);
-		textC(160, 98, asking == Ask::DeleteFile ? listName(loadIndex) : l[1], pal::inkSoft);
+		textC(160, 98, asking == Ask::DeleteFile ? spare.name : l[1], pal::inkSoft);
 		bool no = button(30, 130, 122, 36, pal::mint, "GO BACK", -1, Normal, f && focus == 0) || (act && focus == 0);
 		bool ok = button(168, 130, 122, 36, pal::coral, l[2], -1, Normal, f && focus == 1) || (act && focus == 1);
 		if (no || ok) answer(ok && !no);

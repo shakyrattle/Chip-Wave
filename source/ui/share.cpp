@@ -1,131 +1,19 @@
-// Sharing: the export pages, and carrying a song over to a friend's console.
+// Sharing: carrying a song over to a friend's console.
 #include "app.h"
 #include "../platform/audio.h"
 #include "../platform/updater.h"
 #include "scenery.h"
-#include <chrono>
 #include <cmath>
 #include <cstring>
 
 using namespace ui;
-
-// ---------------------------------------------------------------- export
-void App::drawShare() {
-	const bool act = activate, f = keysLast;
-	activate = false;
-	card(6, 5, 308, 26, pal::aqua, pal::violet);
-	textC(160, 11, "SHARE", pal::ink, 2);
-	char size[48];
-	const uint32_t blocks = WavExport::expectedBlocks(proj);
-	snprintf(size, sizeof size, "AUDIO FOR ANY PHONE OR PC, ABOUT %d MB", int(blocks * WavExport::BLOCK_BYTES / 1000000) + 1);
-	struct Item { const char *label, *about; Spr icon; Color c; };
-	const Item items[3] = {
-		{"SEND TO A FRIEND", "WIRELESS, TO ANOTHER 3DS NEARBY", S_WIFI, pal::pink},
-		{"EXPORT WAV", size, S_SPEAKER, pal::lemon},
-		{"EXPORT MIDI", "NOTES FOR OTHER MUSIC PROGRAMS", S_LEAD, pal::mint},
-	};
-	for (int i = 0; i < 3; i++) {
-		const int y = 42 + i * 54;
-		const bool hit = button(6, y, 308, 47, items[i].c, nullptr, -1, Normal, f && focus == i);
-		const int sink = startedIn(6, y, 308, 47) ? 2 : 0;
-		icon(items[i].icon, 34, y + 22 + sink, pal::ink, 2);
-		text(64, y + 9 + sink, items[i].label, pal::ink, 2);
-		text(64, y + 29 + sink, items[i].about, pal::inkSoft);
-		if (!hit && !(act && focus == i)) continue;
-		focus = i;
-		if (i == 0) startLink(true);
-		else todo = i == 1 ? Todo::ExportWav : Todo::ExportMidi;
-		return;
-	}
-	if (button(110, 208, 100, 25, pal::paper, "BACK")) closePage();
-}
-
-void App::beginExport(bool asWav) {
-	audioStop();
-	page = Page::Export;
-	exportExt = asWav ? "wav" : "mid";
-	exportState = Export::Failed;
-	exportFile = storage::exportOpen(proj.name, exportExt);
-	if (!exportFile) return;
-	if (asWav) {
-		uint8_t blank[WavExport::HEADER] = {}; // the sizes are known only at the end
-		if (wav.begin(proj) && fwrite(blank, sizeof blank, 1, exportFile) == 1) { exportState = Export::Running; return; }
-		endExport(false);
-		return;
-	}
-	const size_t n = midiEncode(proj, nullptr);
-	uint8_t* data = static_cast<uint8_t*>(malloc(n));
-	if (data) midiEncode(proj, data);
-	const bool ok = data && fwrite(data, 1, n, exportFile) == n;
-	free(data);
-	endExport(ok);
-}
-void App::endExport(bool ok) {
-	wav.end();
-	if (!exportFile) return;
-	ok = storage::exportClose(exportFile, proj.name, exportExt, ok);
-	exportFile = nullptr;
-	exportState = ok ? Export::Finished : Export::Failed;
-}
-void App::pumpExport() {
-	if (exportState != Export::Running) return;
-	static int16_t mix[16][BLOCK * 2];
-	const auto began = std::chrono::steady_clock::now();
-	do { // as much as fits between two frames
-		int n = 0;
-		while (n < 16 && wav.render(mix[n])) n++;
-		if (fwrite(mix, WavExport::BLOCK_BYTES, n, exportFile) != size_t(n)) { endExport(false); return; }
-		if (n < 16) {
-			uint8_t head[WavExport::HEADER];
-			WavExport::header(wav.blocks(), head);
-			endExport(fseek(exportFile, 0, SEEK_SET) == 0 && fwrite(head, sizeof head, 1, exportFile) == 1);
-			return;
-		}
-	} while (std::chrono::steady_clock::now() - began < std::chrono::milliseconds(9));
-}
-
-void App::drawExport() {
-	const bool running = exportState == Export::Running, done = exportState == Export::Finished;
-	const bool act = activate;
-	activate = false;
-	card(6, 5, 308, 26, done ? pal::mint : running ? pal::lemon : pal::peach, pal::violet);
-	textC(160, 11, done ? "ALL DONE!" : running ? "RECORDING..." : "OH NO!", pal::ink, 2);
-	// a cassette, turning while it records
-	card(75, 44, 170, 100, pal::violet, pal::inkSoft, 6);
-	blob(87, 52, 146, 24, 3, pal::paper);
-	textC(160, 60, proj.name, pal::ink);
-	blob(103, 84, 114, 36, 6, pal::ink);
-	const float p = done ? 1 : wav.progress();
-	for (int r = 0; r < 2; r++) {
-		const float cx = r ? 193 : 127, turn = running ? ticks * 0.09f : 0.4f;
-		const int tape = 9 + int((r ? p : 1 - p) * 6);
-		blob(cx - tape, 102 - tape, tape * 2, tape * 2, 5, pal::inkSoft);
-		blob(cx - 7, 95, 14, 14, 4, pal::paper);
-		for (int k = 0; k < 3; k++) gfx::rect(cx + cosf(turn + k * 2.094f) * 5 - 1, 102 + sinf(turn + k * 2.094f) * 5 - 1, 3, 3, pal::ink);
-	}
-	gfx::rect(120, 132, 80, 8, pal::ink);
-	gfx::rect(122, 134, 76, 6, pal::lilac);
-	char b[96];
-	if (running) {
-		gfx::rect(30, 160, 260, 12, pal::ink);
-		gfx::rect(31, 161, 258, 10, pal::mist);
-		if (p > 0) gfx::rectH(31, 161, p * 258, 10, pal::pink, pal::lemon);
-		snprintf(b, sizeof b, "%d%%", int(p * 100));
-		textC(160, 182, b, pal::inkSoft);
-	} else if (done) {
-		textC(160, 158, "SAVED ON YOUR SD CARD:", pal::inkSoft);
-		textC(160, 173, "/3DS/CHIPWAVE/EXPORTS/", pal::ink);
-		snprintf(b, sizeof b, "%s.%s", proj.name, exportExt[0] == 'w' ? "WAV" : "MID");
-		textC(160, 186, b, pal::coral);
-	} else textC(160, 170, cardOk ? "IS THERE ROOM LEFT ON THE SD CARD?" : "NO SD CARD FOUND.", pal::inkSoft);
-	if (button(110, 208, 100, 25, running ? pal::paper : pal::mint, running ? "CANCEL" : "DONE") || (act && !running)) closePage();
-}
 
 // ---------------------------------------------------------------- song transfer
 void App::startLink(bool send) {
 	if (held.mode != Grab::None) drop();
 	if (!send && !storage::ready()) { toast("NO SD CARD TO KEEP SONGS ON", pal::peach); return; }
 	audioStop();
+	if (!send) picked = false;
 	updater::shutdown(); // both use the wireless hardware
 	const char* me = settings.artist[0] ? settings.artist : "A FRIEND";
 	if (scene != Scene::Link) linkBack = scene;
@@ -135,13 +23,14 @@ void App::startLink(bool send) {
 	if (send) {
 		wireless::Host h = {};
 		strcpy(h.name, me);
-		strcpy(h.song, proj.name);
-		if (!transfer.offer(proj, me)) { toast("NOT ENOUGH MEMORY", pal::peach); return; }
+		strcpy(h.song, subject().name);
+		if (!transfer.offer(subject(), me)) { toast("NOT ENOUGH MEMORY", pal::peach); return; }
 		wireless::host(h);
 	} else {
 		transfer.ask(me);
 		wireless::search();
 	}
+	if (scene != Scene::Link) linkFromShelf = !send && menuOpen && page == Page::Load;
 	scene = Scene::Link;
 	menuOpen = false;
 	menuAnim = 0;
@@ -157,6 +46,12 @@ void App::leaveLink() {
 	allDirty = true; // a gift may have been playing from the audio thread's copy
 	scene = linkBack;
 	intro = 0;
+	if (picked || linkFromShelf) { // back to where it began
+		menuOpen = true;
+		menuAnim = 1;
+		if (picked) { page = Page::Details; focus = 0; }
+		else { page = Page::Load; todo = Todo::Relist; }
+	}
 	if (scene == Scene::Title) { sceneTime = 1000; if (!storage::lastName(lastFile)) lastFile[0] = 0; }
 }
 void App::linkShow(Show s) {
@@ -227,6 +122,13 @@ void App::keepGift() {
 		strcpy(name, spare.name);
 		for (int i = 2; i < 100 && storage::exists(spare.name); i++) snprintf(spare.name, sizeof spare.name, "%.17s %d", name, i); // never replaces a song
 		r = storage::save(spare);
+		if (r == FileResult::Ok) {
+			char file[NAME_LEN + 1], from[NAME_LEN + 1];
+			storage::fileName(spare.name, file);
+			tidyName(transfer.peer(), from);
+			storage::setReceived(file, from[0] ? from : "A FRIEND");
+			shelf = 1;
+		}
 	}
 	if (r == FileResult::Ok) return;
 	oops = r == FileResult::NewerVersion ? "YOUR FRIEND HAS A NEWER CHIP WAVE. UPDATE YOURS!" : r == FileResult::NoCard || r == FileResult::IoError ? "THE SONG COULDN'T BE SAVED ON THE SD CARD." : "THE SONG ARRIVED BROKEN.";
@@ -288,7 +190,7 @@ void App::drawLinkTop() {
 		if (linkSend) {
 			scenery::chip(173, ground + 8 - (hop ? 6 : 0), 3, hop, false);
 			const float rise = scenery::easeOutBack(t / 24.0f), melt = 1 - showUp;
-			if (melt > 0.02f) scenery::cartridge(125, 250 - rise * 162 + sinf(t * 0.1f) * 3, proj.name, proj.artist, pal::violet, 150, 60);
+			if (melt > 0.02f) scenery::cartridge(125, 250 - rise * 162 + sinf(t * 0.1f) * 3, subject().name, subject().artist, pal::violet, 150, 60);
 		}
 		for (int i = 0; i < 18; i++) {
 			const float along = float((t * 3 + i * 23) % 414) / 414;
@@ -363,9 +265,9 @@ void App::drawLinkBottom() {
 	switch (show) {
 	case Show::Look:
 		if (linkSend) {
-			scenery::cartridge(85, 50 + sinf(ticks * 0.05f) * 4, proj.name, proj.artist, pal::violet);
+			scenery::cartridge(85, 50 + sinf(ticks * 0.05f) * 4, subject().name, subject().artist, pal::violet);
 			textC(160, 158, "ON THE OTHER 3DS, OPEN CHIP WAVE,", pal::ink);
-			textC(160, 171, "TAP LOAD PROJECT, THEN RECEIVE.", pal::ink);
+			textC(160, 171, "TAP MY PROJECTS, THEN RECEIVE.", pal::ink);
 			textC(160, 187, "HOLD THE TWO CLOSE TOGETHER.", pal::inkSoft);
 		} else {
 			card(6, 38, 308, 162, pal::paper, pal::inkSoft);
@@ -383,8 +285,8 @@ void App::drawLinkBottom() {
 				static const char* const dots[] = {"", ".", "..", "..."};
 				snprintf(b, sizeof b, "SEARCHING%s", dots[ticks / 20 % 4]);
 				text(160 - textW("SEARCHING...", 2) / 2, 78, b, pal::ink, 2);
-				textC(160, 118, "ON THE OTHER 3DS, OPEN A PROJECT,", pal::inkSoft);
-				textC(160, 131, "TAP THE MENU, SHARE, THEN SEND.", pal::inkSoft);
+				textC(160, 118, "ON THE OTHER 3DS, TAP MY PROJECTS,", pal::inkSoft);
+				textC(160, 131, "PICK A SONG, THEN SHARE.", pal::inkSoft);
 				textC(160, 153, "HOLD THE TWO CLOSE TOGETHER.", pal::grey);
 			}
 		}
@@ -405,7 +307,7 @@ void App::drawLinkBottom() {
 				const int k = (ticks / 7 + i) % 4;
 				textC(160, 46 + i * 12, "^", k == 3 ? pal::coral : pal::lilac, 2);
 			}
-			scenery::cartridge(85, 100 + cartY, proj.name, proj.artist, mine ? pal::pink : pal::violet);
+			scenery::cartridge(85, 100 + cartY, subject().name, subject().artist, mine ? pal::pink : pal::violet);
 			if (cartY < -70 || act) { launchSong(); return; }
 			if (!mine) textC(160, 192, "SLIDE IT UP TO SEND!", pal::ink);
 		} else {
@@ -415,7 +317,7 @@ void App::drawLinkBottom() {
 		}
 		break;
 	case Show::Fly: {
-		if (linkSend && showTime < 14) scenery::cartridge(85, 100 + cartY - showTime * showTime * 1.4f, proj.name, proj.artist, pal::pink);
+		if (linkSend && showTime < 14) scenery::cartridge(85, 100 + cartY - showTime * showTime * 1.4f, subject().name, subject().artist, pal::pink);
 		card(6, 74, 308, 88, pal::paper, pal::inkSoft);
 		for (int i = 0; i < 5; i++) gfx::rect(14, 98 + i * 10, 292, 1, pal::lilac); // the song writes itself on a stave
 		static const uint8_t tune[] = {4, 2, 3, 1, 0, 2, 5, 3, 4, 6, 5, 3, 1, 2, 0, 1};
@@ -436,7 +338,7 @@ void App::drawLinkBottom() {
 	case Show::Win:
 		if (linkSend) {
 			card(30, 60, 260, 84, pal::paper, pal::inkSoft, 6);
-			textC(160, 78, proj.name, pal::ink, textW(proj.name, 2) < 250 ? 2 : 1);
+			textC(160, 78, subject().name, pal::ink, textW(subject().name, 2) < 250 ? 2 : 1);
 			textC(160, 106, "LANDED SAFELY.", pal::inkSoft);
 			textC(160, 120, "YOU STILL HAVE YOUR COPY, OF COURSE.", pal::grey);
 			if (button(6, 200, 176, 33, pal::pink, "SEND TO SOMEONE ELSE", S_WIFI)) { startLink(true); return; }
@@ -449,7 +351,7 @@ void App::drawLinkBottom() {
 		if (spare.artist[0]) { snprintf(b, sizeof b, "BY %s", spare.artist); textC(160, 96, b, pal::inkSoft); }
 		snprintf(b, sizeof b, "%d BPM, %d PART%s, %d TRACKS", spare.bpm, spare.slots(), spare.slots() == 1 ? "" : "S", spare.tracks());
 		textC(160, 112, b, pal::inkSoft);
-		textC(160, 128, "SAVED WITH YOUR PROJECTS", pal::coral);
+		textC(160, 128, "SAVED IN MY PROJECTS, UNDER RECEIVED", pal::coral);
 		if (button(6, 200, 176, 33, pal::lemon, "OPEN IN THE STUDIO", S_PENCIL)) {
 			if (linkBack == Scene::Studio && dirty) { menuOpen = true; page = Page::Confirm; asking = Ask::OpenGift; focus = 0; }
 			else openGift();
@@ -466,7 +368,8 @@ void App::drawLinkBottom() {
 	if (button(110, 208, 100, 25, pal::paper, "CANCEL")) leaveLink();
 }
 void App::openGift() {
-	strcpy(lastFile, spare.name); // the gift, under the name it was saved as
+	linkFromShelf = false;
+	storage::fileName(spare.name, lastFile); // the gift, under the name it was saved as
 	leaveLink();
 	todo = Todo::Continue;
 }

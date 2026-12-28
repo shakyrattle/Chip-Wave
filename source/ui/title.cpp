@@ -74,7 +74,7 @@ void App::drawTitleBottom() {
 		textC(x + 75, 66 - up * 2 / 3 + sink, label, pal::ink);
 	};
 	big(TITLE_NEW, 7, pal::coral, "NEW PROJECT", S_NEW);
-	big(TITLE_LOAD, 163, pal::aqua, "LOAD PROJECT", S_FOLDER);
+	big(TITLE_LOAD, 163, pal::aqua, "MY PROJECTS", S_FOLDER);
 	char b[48];
 	if (lastFile[0]) snprintf(b, sizeof b, "CONTINUE: %s", lastFile);
 	if (lastFile[0]) item(TITLE_CONTINUE, 7, 97 - up, 306, 34, pal::lemon, b, S_PLAY);

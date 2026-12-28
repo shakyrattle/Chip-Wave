@@ -3,6 +3,18 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.15
+
+- **MY PROJECTS, a shelf for your songs:** every song is a small cassette in a grid, with your own songs, received ones and
+  the demos each in their own tab. Tap + at the end to start a new one.
+- **Tap a song to see all about it:** listen to it, change its name, artist or tempo, then open, export, share or delete
+  it. The song you have open in the studio stays as it is.
+- **WAV exports are a climb:** the loudness of your song becomes hills, and Blip runs up them as the tape turns. Tap the
+  tape!
+- **MIDI exports print a piano roll:** Blip conducts while your real notes are punched into paper.
+- Songs received from now on remember who sent them. Those you received before are under MY SONGS, because their sender
+  was never written down.
+
 ## 0.14
 
 - **Make your first song with Blip:** a guided lesson of about two minutes. Tap a beat, press play, add chords and draw a

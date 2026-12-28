@@ -5,8 +5,7 @@
 
 static bool blip = false; // set by any button press, turned into a sound once per frame
 
-// Keeps what the pixel font can show, without leading or trailing spaces.
-static void tidyName(const char* from, char (&to)[NAME_LEN + 1]) {
+void tidyName(const char* from, char (&to)[NAME_LEN + 1]) {
 	int n = 0;
 	for (const char* c = from; *c && *c != '\n' && n < NAME_LEN; c++) {
 		char u = *c >= 'a' && *c <= 'z' ? *c - 32 : *c;
@@ -61,6 +60,7 @@ bool App::writeSettings() {
 void App::adopt() {
 	dropBackup(); // whatever was open is saved, or was given up on purpose
 	if (lesson != Lesson::Off) endLesson();
+	picked = listening = pickDirty = false;
 	audio::send({Command::Stop});
 	proj = spare;
 	allDirty = true;
@@ -448,6 +448,7 @@ void App::update(const Input& real) {
 	if (lesson != Lesson::Off) updateLesson();
 	bounce = now.state == Play::Playing && now.step % bar() % proj.beatSteps() < 2 ? 1 : 0;
 	if (toastTime) toastTime--;
+	if (picked) pickTime++;
 	menuAnim += ((menuOpen ? 1.0f : 0.0f) - menuAnim) * 0.35f;
 	if (menuAnim > 0.99f) menuAnim = 1;
 	if (menuAnim < 0.01f) menuAnim = 0;
@@ -487,6 +488,8 @@ void App::update(const Input& real) {
 }
 
 void App::drawTop() {
+	if (menuOpen && page == Page::Export) { drawExportTop(); return; }
+	if (menuOpen && (page == Page::Load || page == Page::Details || (picked && (page == Page::Share || page == Page::Confirm)))) { drawShelfTop(); return; }
 	switch (scene) {
 	case Scene::Studio: drawMonitor(); break;
 	case Scene::Player: drawPlayerTop(); break;
@@ -560,6 +563,7 @@ void App::report(FileResult r, const char* success) {
 
 bool App::afterFrame() {
 	pumpExport();
+	if (pickDirty && (todo != Todo::None || page != Page::Details || !menuOpen)) keepPick(); // before `spare` is used for something else
 	if (todo == Todo::None) keepSafe();
 	Todo t = todo;
 	todo = Todo::None;
@@ -572,6 +576,18 @@ bool App::afterFrame() {
 	case Todo::ExportWav:
 	case Todo::ExportMidi: cardOk = storage::ready(); beginExport(t == Todo::ExportWav); break;
 	case Todo::KeepGift: keepGift(); break;
+	case Todo::Pick: cardOk = storage::ready(); pickSong(); break;
+	case Todo::RenamePick: renamePick(); break;
+	case Todo::ArtistPick: {
+		char artist[NAME_LEN + 1];
+		strcpy(artist, spare.artist[0] ? spare.artist : settings.artist);
+		if (!typeName(artist, "Who made this song?", true) || !strcmp(artist, spare.artist)) break;
+		strcpy(spare.artist, artist);
+		pickDirty = true;
+		keepPick();
+		break;
+	}
+	case Todo::Relist: cardOk = storage::ready(); relist(); break;
 	case Todo::Rescue: {
 		rescueReady = false;
 		adopt();
@@ -620,7 +636,8 @@ bool App::afterFrame() {
 		cardOk = storage::ready();
 		fileCount = storage::list(files, storage::LIST_MAX);
 		focus = scroll = 0;
-		if (t == Todo::OpenList) { menuOpen = true; page = Page::Load; deleting = false; break; }
+		picked = false;
+		if (t == Todo::OpenList) { menuOpen = true; page = Page::Load; shelf = 0; break; }
 		scene = Scene::Player;
 		sceneTime = 0;
 		intro = 0;
@@ -648,7 +665,9 @@ bool App::afterFrame() {
 		if (r == FileResult::Ok) {
 			adopt();
 			// If the file was renamed on a PC the names differ, and saving will ask first.
-			if (!demo && !strcmp(file, proj.name)) strcpy(savedAs, proj.name);
+			char own[NAME_LEN + 1];
+			storage::fileName(proj.name, own);
+			if (!demo && !strcmp(file, own)) strcpy(savedAs, proj.name);
 			enterStudio();
 		}
 		report(r, demo ? "DEMO LOADED!" : "PROJECT LOADED!");
@@ -671,14 +690,14 @@ bool App::afterFrame() {
 	case Todo::DeleteFile: {
 		char name[NAME_LEN + 1];
 		strcpy(name, listName(loadIndex));
+		const bool open = openInStudio(name);
 		FileResult r = storage::erase(name);
 		report(r, "PROJECT DELETED");
-		if (r == FileResult::Ok && !strcmp(name, savedAs)) { savedAs[0] = 0; touched(); } // still open, no longer on the card
-		if (!storage::lastName(lastFile)) lastFile[0] = 0;
-		fileCount = storage::list(files, storage::LIST_MAX);
-		if (focus >= listCount()) focus = listCount() - 1;
-		if (scroll > focus) scroll = focus;
-		if (!fileCount) deleting = false;
+		if (open && r == FileResult::Ok) { savedAs[0] = 0; touched(); } // still open, no longer on the card
+		picked = false;
+		page = Page::Load;
+		showItem(loadIndex);
+		relist();
 		break;
 	}
 	case Todo::Title:

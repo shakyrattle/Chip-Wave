@@ -3,9 +3,9 @@
 A pocket chiptune studio for Nintendo 3DS and New Nintendo 3DS, by **Shaky Rattle Team**.
 Step sequencer, piano roll, mixer and song arranger, with every sound synthesised live.
 
-| First song | Studio | Playing live | Mixer | Title | Music player | A song from a friend |
-|---|---|---|---|---|---|---|
-| ![First song with Blip](docs/lesson.png) | ![Piano roll](docs/screenshot.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
+| First song | Studio | Playing live | Mixer | Title | My Projects | Exporting | Music player | A song from a friend |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ![First song with Blip](docs/lesson.png) | ![Piano roll](docs/screenshot.png) | ![Playing live](docs/jam.png) | ![Mixer](docs/mixer.png) | ![Title screen](docs/title.png) | ![My Projects](docs/projects.png) | ![Exporting a WAV](docs/export.png) | ![Music player](docs/player.png) | ![Receiving a song](docs/gift.png) |
 
 (Pictures rendered by the desktop harness.)
 
@@ -21,9 +21,12 @@ make a beat, chords and a melody, in the real studio. What you make is yours to 
 - **Transpose:** move the whole song by up to 12 semitones, key included (KEY, then TRANSPOSE SONG), or one instrument by an
   octave (SOUND tab).
 - **Demos:** six songs to play, take apart and learn from.
-- **Export:** SHARE in the project menu saves the song as a WAV recording or a MIDI file in `/3ds/ChipWave/exports/`.
-- **Send to a friend:** songs fly to another 3DS nearby over local wireless, no router needed. One console picks SHARE, then
-  SEND TO A FRIEND; the other opens Chip Wave, taps LOAD PROJECT, then RECEIVE. A received song never replaces one of yours.
+- **My Projects:** your songs, received ones and the demos, each on their own shelf. Tap a song to listen, change its name,
+  artist or tempo, and open, export, share or delete it. Tap + to start a new one.
+- **Export:** save a song as a WAV recording or a MIDI file in `/3ds/ChipWave/exports/`, from My Projects or from SHARE in
+  the project menu. Blip puts on a show while you wait.
+- **Send to a friend:** songs fly to another 3DS nearby over local wireless, no router needed. On one console, pick a song
+  in My Projects and tap SHARE; on the other, tap MY PROJECTS, then RECEIVE. A received song never replaces one of yours.
 - **Timing:** 60 to 180 BPM, nine time signatures from 2/4 to 12/8, and swing on 16ths or 8ths.
 - **Patterns:** 1 to 4 bars each, up to 99 per project, arranged into a song of up to 128 parts. Hold a part to drag it.
 - **Generators:** GEN writes chord progressions, bass lines or drum beats. Six moods, twelve rhythms and eight
@@ -120,7 +123,7 @@ space to add a note and drag sideways to stretch it, drag a note to move it, dra
 resize it, tap it to remove it. Tap the keys on the left to listen, drag them to scroll. Double tap any slider to
 reset it. A pattern
 chosen while playing starts on the next bar. Tap the tempo for swing, time signature and metronome, KEY under the piano roll to
-choose a key, the pattern number to copy, resize or delete patterns, and + next to the tracks to add an instrument. Projects are deleted from the LOAD page. LOOP repeats one pattern; SONG plays the arrangement.
+choose a key, the pattern number to copy, resize or delete patterns, and + next to the tracks to add an instrument. LOOP repeats one pattern; SONG plays the arrangement.
 
 ## How it fits together
 
