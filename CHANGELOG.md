@@ -3,6 +3,14 @@
 What is new in each version. `make release` copies a version's part into its release notes, and the first four
 headlines (44 letters at most) into the app's own WHAT'S NEW.
 
+## 0.16
+
+- **Seven new demo songs:** find them in MY PROJECTS, under DEMOS. Listen, open them and see how they are made.
+- **Jungle, jazz, rave, house and UK garage:** JUNGLE COMET chops up a fast break, LUCKY SEVENS swings through a casino,
+  LASER WAREHOUSE squelches, ROOFTOP SUNDAY takes it easy and LAST NIGHT BUS skips along.
+- **More glossy blue skies:** DOLPHIN PLAZA and DANDELION WIFI join BLUE SKY AQUARIUM.
+- **The tempo is changed in the studio only:** in MY PROJECTS you can see it, but no longer change it by accident.
+
 ## 0.15
 
 - **MY PROJECTS, a shelf for your songs:** every song is a small cassette in a grid, with your own songs, received ones and

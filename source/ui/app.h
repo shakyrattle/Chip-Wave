@@ -136,7 +136,6 @@ private:
 	void renamePick();
 	void listenPick();
 	void hushPick();
-	void tempoPick(int by);
 	void doPick(int what);
 	void shelfKeys(uint32_t down, int dx, int dy);
 	void detailKeys(uint32_t down, int dx, int dy);

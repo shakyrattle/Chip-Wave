@@ -451,9 +451,10 @@ static void beat(Pattern& p, DrumId d, const char* s) {
 	}
 }
 struct Tune { uint8_t start, pitch, len; };
-template <size_t N> static void melody(Pattern& p, const Tune (&t)[N], uint8_t level = LEVEL_MID) {
-	for (auto& n : t) p.synth[0].add({n.start, n.pitch, n.len, level});
+template <size_t N> static void tune(Pattern& p, int track, const Tune (&t)[N], uint8_t level = LEVEL_MID) {
+	for (auto& n : t) p.synth[track].add({n.start, n.pitch, n.len, level});
 }
+template <size_t N> static void melody(Pattern& p, const Tune (&t)[N]) { tune(p, 0, t); }
 typedef uint8_t Chords[4][4]; // one per bar
 static uint8_t fit(int start, int len) { return start + len > 4 * BAR ? 4 * BAR - start : len; } // no note outlasts its pattern
 // The first `n` notes of each bar's chord, to a 16-step rhythm written like a drum row.
@@ -495,7 +496,8 @@ static void echo(Project& p, int time, int fade, const uint8_t (&send)[7]) {
 }
 template <size_t N> static void order(Project& p, const uint8_t (&o)[N]) { memcpy(p.song, o, N); p.songLen = N; }
 
-const char* const DEMO_NAME[DEMOS] = {"BLUE SKY AQUARIUM", "GLASS GARDEN", "GLOSSY MORNING", "RAINY WINDOW", "PIXEL CHASE", "TEACUP WALTZ"};
+const char* const DEMO_NAME[DEMOS] = {"BLUE SKY AQUARIUM", "GLASS GARDEN", "GLOSSY MORNING", "RAINY WINDOW", "PIXEL CHASE",
+	"DOLPHIN PLAZA", "DANDELION WIFI", "JUNGLE COMET", "LUCKY SEVENS", "LASER WAREHOUSE", "ROOFTOP SUNDAY", "LAST NIGHT BUS", "TEACUP WALTZ"};
 
 // A swung waltz in D dorian with five instruments: shows off everything a project can set.
 static void waltz(Project& p) {
@@ -811,8 +813,405 @@ static void chase(Project& p) {
 	order(p, {0, 1, 1, 2, 1, 3, 2, 1, 2, 0});
 }
 
+// A sunny square with fountains and a glass dome: marimbas, a whistle and a bossa step in E.
+static void plaza(Project& p) {
+	p.bpm = 106;
+	p.swing = 2;
+	p.root = 4;
+	p.scale = p.fold = 1;
+	band(p, {7, 8, 2, 14, 9, 4}, {{8, 5}, {7, 5}, {5, 5}, {6, 5}, {9, 3}, {8, 8}, {8, 6}});
+	p.synth[0].vibrato = 5; // somebody whistling
+	p.synth[1].attack = 5;
+	p.drum[ZAP] = {9, 1, 5, 0}; // bubbles
+	p.drum[SHAKER].volume = p.drum[RIM].volume = 5;
+	p.drum[HAT].volume = 4;
+	p.drum[BELL] = {8, 3, 3, 0};
+	echo(p, 3, 5, {1, 4, 0, 0, 2, 6, 1});
+	static const Chords a = {{59, 63, 64, 68}, {59, 61, 64, 68}, {57, 61, 64, 68}, {57, 59, 63, 66}}; // E maj7, C# min7, A maj7, B 7
+	static const Chords b = {{57, 61, 64, 68}, {59, 63, 66, 68}, {57, 61, 64, 66}, {57, 59, 64, 66}}; // A maj7, G# min7, F# min7, B 7sus
+	static const uint8_t low[2][4] = {{40, 49, 45, 47}, {45, 44, 42, 47}};
+	static const Tune one[] = {{0, 83, 3}, {3, 80, 3}, {6, 87, 6}, {14, 85, 2}, {16, 83, 3}, {19, 80, 3}, {22, 76, 6}, {32, 80, 3}, {35, 83, 3}, {38, 88, 6}, {46, 87, 2}, {48, 85, 4}, {54, 83, 2}, {56, 78, 6}};
+	static const Tune two[] = {{0, 85, 3}, {3, 88, 3}, {6, 92, 6}, {14, 90, 2}, {16, 87, 6}, {22, 83, 2}, {24, 80, 6}, {32, 81, 3}, {35, 85, 3}, {38, 88, 6}, {46, 85, 2}, {48, 83, 6}, {54, 85, 2}, {56, 88, 3}, {59, 90, 5}};
+	enum { FOUNTAIN, SQUARE, DOME, SHADE };
+	p.patternCount = 4;
+	for (int i = 0; i < 4; i++) {
+		Pattern& g = p.patterns[i];
+		g.clear(4);
+		const int k = i == DOME;
+		const Chords& c = k ? b : a;
+		comp(g, 1, c, i == FOUNTAIN || i == SHADE ? "x..............." : "o...............", 16);
+		arp(g, 3, c, i == SHADE ? "0..2..3..5..3..." : "0.23.25.3.42.53.", 2, 12);
+		beat(g, ZAP, i == FOUNTAIN ? "o.....o..............o..o......." : "..........................o..o..");
+		beat(g, SHAKER, "o.xoo.xoo.xoo.xo");
+		if (i == FOUNTAIN || i == SHADE) arp(g, 4, c, "......7.....6...", 4, 12);
+		if (i == FOUNTAIN) continue;
+		beat(g, RIM, "x..x..x...x..x..x..x...x..x...x.");
+		bass(g, 2, low[k], i == SHADE ? "0.......5......." : "0.....5.5.....0.", i == SHADE ? 6 : 3);
+		if (i == SHADE) { beat(g, BELL, "o...............o.......o......."); continue; }
+		beat(g, KICK, "X.....x.X.....x.");
+		beat(g, CLAP, "....o.......x...");
+		beat(g, HAT, "..x...x...x...x.");
+		comp(g, 5, c, "x..o..x...o..o..", 2, 3);
+		if (k) { tune(g, 0, two); slides(g, 0, {6, 24, 38, 59}); arp(g, 4, c, "7...............", 8, 12); }
+		else { tune(g, 0, one); slides(g, 0, {6, 22, 38, 56}); }
+	}
+	order(p, {FOUNTAIN, SQUARE, DOME, SQUARE, SHADE, DOME, SQUARE, FOUNTAIN});
+}
+
+// Green hills, a white tower, seeds drifting through a clean blue signal: airy and weightless in D lydian.
+static void dandelion(Project& p) {
+	p.bpm = 96;
+	p.root = 2;
+	p.scale = 5;
+	p.fold = 1;
+	band(p, {9, 8, 12, 3, 15, 6}, {{8, 5}, {9, 5}, {5, 5}, {5, 5}, {8, 4}, {4, 7}, {5, 5}});
+	p.synth[0].release = 9;
+	p.synth[0].pluck = 3;
+	p.synth[3].release = p.synth[3].pluck = 5;
+	p.drum[SNARE] = {6, 3, 5, 0};
+	p.drum[KICK].volume = 7;
+	p.drum[HAT].volume = p.drum[SHAKER].volume = 4;
+	p.drum[ZAP] = {10, 2, 4, 0}; // the network says hello
+	p.drum[RIDE].volume = 4;
+	echo(p, 3, 7, {0, 6, 1, 0, 6, 3, 3});
+	static const Chords a = {{61, 64, 66, 69}, {59, 64, 68, 69}, {61, 64, 66, 69}, {59, 62, 66, 69}}; // D maj9, E add11, D maj9, B min7
+	static const Chords b = {{59, 62, 66, 69}, {61, 64, 66, 69}, {59, 62, 64, 68}, {61, 64, 68, 69}}; // B min7, F# min7, E 7, A maj7
+	static const uint8_t low[2][4] = {{38, 40, 38, 47}, {47, 42, 40, 45}};
+	static const Tune one[] = {{0, 81, 4}, {4, 85, 4}, {8, 88, 8}, {20, 83, 4}, {24, 80, 8}, {32, 81, 4}, {36, 85, 4}, {40, 90, 8}, {50, 88, 4}, {54, 85, 2}, {56, 83, 8}};
+	static const Tune two[] = {{0, 90, 6}, {6, 86, 4}, {12, 83, 4}, {16, 85, 6}, {22, 81, 4}, {28, 78, 4}, {32, 80, 6}, {38, 83, 4}, {44, 86, 4}, {48, 85, 8}, {58, 88, 6}};
+	enum { SEEDS, SIGNAL, HILLS, BREEZE };
+	p.patternCount = 4;
+	for (int i = 0; i < 4; i++) {
+		Pattern& g = p.patterns[i];
+		g.clear(4);
+		const int k = i == HILLS || i == BREEZE;
+		const Chords& c = k ? b : a;
+		comp(g, 1, c, "x...............", 16);
+		arp(g, 3, c, i == SEEDS || i == BREEZE ? "0..4..2...5..3.." : "0.4.2.5.3.4.2.5.", 2, 12);
+		beat(g, ZAP, "o.o.....................o.o...o.");
+		if (i == SEEDS || i == BREEZE) for (int b = 0; b < 2; b++) g.synth[4].add({uint8_t(b * 32), uint8_t(b ? 85 : 81), 30, LEVEL_SOFT});
+		if (i == SEEDS) continue;
+		bass(g, 2, low[k], i == BREEZE ? "0..............." : "0.....0...5.....", i == BREEZE ? 14 : 5);
+		beat(g, SHAKER, "o...o...o...o...");
+		if (i == BREEZE) { tune(g, 0, two); slides(g, 0, {6, 22, 38}); while (g.synth[0].count > 6) g.synth[0].removeAt(g.synth[0].count - 1); continue; }
+		beat(g, KICK, "X......x..x.....X..x......x.....");
+		beat(g, SNARE, "....x..o....x..o....x..o.o..x...");
+		beat(g, HAT, "x.xox.xox.xox.xo");
+		beat(g, RIDE, "o...............................");
+		if (i == HILLS) { tune(g, 0, two); comp(g, 5, c, "o...............", 16, 2, 12); slides(g, 5, {16, 32, 48}); }
+		else tune(g, 0, one);
+	}
+	order(p, {SEEDS, SIGNAL, HILLS, SIGNAL, BREEZE, HILLS, SIGNAL, SEEDS});
+}
+
+// Night flight over the treetops: a chopped-up break at full speed, slow pads and a deep, sliding bass.
+static void jungle(Project& p) {
+	p.bpm = 168;
+	p.swing = 1;
+	p.root = 9;
+	p.scale = 2;
+	p.fold = 1;
+	band(p, {7, 8, 12, 10, 9, 14}, {{9, 5}, {7, 5}, {5, 5}, {5, 5}, {6, 3}, {8, 8}, {6, 3}});
+	p.synth[2].attack = 1;
+	p.synth[3].pluck = 7;
+	p.drum[SNARE] = {7, 4, 8, 0}; // tight and high, like an old record played too fast
+	p.drum[KICK] = {6, 3, 8, 0};
+	p.drum[RIDE].volume = 5;
+	p.drum[HAT].volume = 4;
+	p.drum[CRASH].volume = 5;
+	echo(p, 3, 6, {0, 5, 0, 0, 6, 6, 3});
+	static const Chords a = {{60, 64, 67, 71}, {60, 64, 67, 69}, {60, 64, 65, 69}, {59, 62, 64, 67}}; // A min9, A min7, F maj7, E min7
+	static const Chords b = {{60, 65, 67, 69}, {59, 62, 67, 69}, {59, 60, 64, 67}, {59, 62, 64, 67}}; // F add9, G add9, C maj7, E min7
+	static const uint8_t low[2][4] = {{45, 45, 41, 40}, {41, 43, 36, 40}};
+	static const Tune one[] = {{0, 76, 6}, {6, 79, 4}, {12, 83, 10}, {24, 81, 6}, {32, 84, 6}, {38, 83, 4}, {44, 79, 8}, {54, 76, 8}};
+	static const Tune two[] = {{0, 81, 4}, {4, 84, 4}, {8, 88, 8}, {18, 86, 4}, {22, 83, 8}, {32, 79, 4}, {36, 83, 4}, {40, 88, 8}, {50, 86, 4}, {54, 83, 4}, {58, 79, 6}};
+	enum { MIST, BREAK, FLIGHT, CHOPS, CLEARING };
+	p.patternCount = 5;
+	for (int i = 0; i < 5; i++) {
+		Pattern& g = p.patterns[i];
+		g.clear(4);
+		const int k = i == FLIGHT;
+		const Chords& c = k ? b : a;
+		comp(g, 1, c, i == MIST || i == CLEARING ? "x..............." : "o...............", 16);
+		arp(g, 5, c, i == MIST ? "0..2..4...3..2.." : "4..2..5...3..6..", 2, 12);
+		beat(g, HAT, i == MIST ? "o...o...o...o..." : "..o...o...o...o.");
+		if (i == MIST || i == CLEARING) {
+			arp(g, 4, c, "......7.......5.", 6, 12);
+			g.drums[CRASH][0] = LEVEL_SOFT;
+			if (i == CLEARING) {
+				tune(g, 0, one);
+				slides(g, 0, {6, 38});
+				bass(g, 2, low[0], "0...............", 14);
+				beat(g, RIM, "x.....x...x.....");
+				for (int s = 48; s < 64; s++) if (s % 2 == 0 || s >= 56) g.drums[SNARE][s] = s < 56 ? LEVEL_SOFT : s < 60 ? LEVEL_MID : LEVEL_LOUD;
+			}
+			continue;
+		}
+		// two bars of the break, then the answer: the last snare comes late and the kick trips over itself
+		if (i != CHOPS) {
+			beat(g, KICK,  "X.X.......xX....X.X.......xX....X.X.......X.......XX......X.....");
+			beat(g, SNARE, "....X..o.o..X..o....X..o.o..X..o....X..o.o....X..o..X..o.o....X.");
+			beat(g, RIDE,  "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.......");
+		} else { // the same break, cut into pieces and glued back wrong
+			beat(g, KICK,  "X.X...X.X.....x.X.X.......XX....X..X..X.....X.X.X.......X.......");
+			beat(g, SNARE, "....X..o....X.o.....X.XoX..oX..o....X..o.oX.X......oXoXoX.xxXXXX");
+			beat(g, RIDE,  "x.x.x.x.x.x.x.x.");
+			beat(g, TOM,   "......................................................o...x.x.x.");
+		}
+		g.drums[CRASH][i == CHOPS ? 0 : 58] = LEVEL_MID;
+		bass(g, 2, low[k], i == CHOPS ? "0.....0...1...5." : "..........0..5..", i == CHOPS ? 2 : 3);
+		if (i != CHOPS) bass(g, 2, low[k], "0...............", 9);
+		slides(g, 2, {13, 14, 29, 30, 45, 46, 61, 62});
+		if (i == BREAK) arp(g, 4, c, "..........7..6..", 3, 12);
+		if (i == CHOPS) comp(g, 3, c, "x..x..x.........", 2, 3);
+		if (i == FLIGHT) {
+			tune(g, 0, two);
+			slides(g, 0, {8, 22, 40, 54});
+		}
+	}
+	order(p, {MIST, BREAK, FLIGHT, CHOPS, FLIGHT, CLEARING, BREAK, CHOPS, FLIGHT, MIST});
+}
+
+// Velvet carpet, chandeliers and one last coin: a swinging trio, brass, and a machine that pays out.
+static void casino(Project& p) {
+	p.bpm = 138;
+	p.swing = 6;
+	p.swingWide = 1;
+	band(p, {10, 4, 12, 5, 9, 10}, {{9, 5}, {7, 5}, {9, 3}, {6, 5}, {6, 6}, {8, 8}, {6, 7}});
+	p.synth[0] = {10, WAVE_SOFT, 1, 3, 0, 4}; // a muted trumpet
+	p.synth[2].pluck = 3;                     // fingers on a double bass
+	p.synth[5].pluck = 5;
+	p.drum[RIDE] = {6, 5, 8, 0};
+	p.drum[HAT].volume = 6;
+	p.drum[KICK].volume = 5;
+	p.drum[SNARE] = {4, 3, 7, 0};
+	p.drum[BELL].volume = 4;
+	echo(p, 2, 2, {0, 2, 1, 0, 1, 5, 2});
+	static const Chords a = {{53, 57, 60, 64}, {53, 57, 59, 64}, {52, 55, 59, 62}, {55, 58, 61, 64}}; // D min9, G 13, C maj9, A 7b9
+	static const Chords b = {{57, 60, 64, 67}, {57, 60, 63, 66}, {55, 60, 64, 69}, {55, 58, 61, 64}}; // F maj9, F# dim, C 6 over G, A 7b9
+	static const uint8_t walk[2][16] = {{38, 41, 45, 44, 43, 47, 50, 49, 48, 43, 40, 46, 45, 43, 40, 39}, {41, 45, 48, 41, 42, 45, 48, 44, 43, 48, 52, 46, 45, 49, 52, 39}};
+	static const Tune one[] = {{0, 69, 2}, {2, 72, 2}, {4, 74, 2}, {6, 77, 4}, {10, 76, 2}, {12, 74, 2}, {14, 72, 2}, {16, 71, 4}, {22, 74, 2}, {24, 77, 2}, {26, 76, 4}, {30, 69, 2},
+		{32, 67, 2}, {34, 71, 2}, {36, 76, 6}, {44, 74, 2}, {46, 76, 2}, {48, 73, 4}, {54, 70, 2}, {56, 76, 2}, {58, 79, 4}, {62, 77, 2}};
+	static const Tune two[] = {{0, 81, 6}, {8, 79, 2}, {10, 76, 4}, {16, 78, 6}, {24, 75, 2}, {26, 72, 4}, {32, 76, 6}, {38, 79, 2}, {40, 84, 4}, {46, 81, 2}, {48, 82, 2}, {50, 79, 2}, {52, 76, 2}, {54, 73, 4}, {60, 70, 2}, {62, 71, 2}};
+	static const uint8_t solo[32] = {74, 77, 81, 84, 88, 86, 84, 81, 83, 0, 86, 89, 88, 86, 83, 80, 79, 0, 83, 86, 84, 83, 79, 76, 73, 76, 79, 82, 85, 0, 82, 79};
+	enum { DOORS, TABLE, HIGH, ORGAN, JACKPOT };
+	p.patternCount = 5;
+	for (int i = 0; i < 5; i++) {
+		Pattern& g = p.patterns[i];
+		g.clear(4);
+		const int k = i == HIGH;
+		const Chords& c = k ? b : a;
+		for (int n = 0; n < 16; n++) {
+			if (i == JACKPOT && n >= 12) break; // everybody stops for the coins
+			g.synth[2].add({uint8_t(n * 4), walk[k][n], 4, uint8_t(n % 2 ? LEVEL_MID : LEVEL_LOUD)});
+			if (n % 4 == 3 && i >= HIGH) g.synth[2].add({uint8_t(n * 4 + 2), walk[k][n], 2, LEVEL_SOFT}); // a skip before the bar line
+		}
+		beat(g, RIDE, "x...X.o.x...X.o.");
+		beat(g, HAT, "....x.......x...");
+		if (i == DOORS) { // only bass, cymbal and a wink from the machines
+			comp(g, 1, c, "......o.........", 3);
+			arp(g, 4, c, "............4.6.", 2, 12);
+			continue;
+		}
+		beat(g, KICK, "o...o...o...o...");
+		beat(g, SNARE, i == ORGAN ? "......o.......o...o.......x....." "......o...o.......o.....o.x...x." : "......o.......................o...");
+		if (i == JACKPOT) {
+			comp(g, 1, c, "x.....x.........", 3);
+			comp(g, 5, c, "X.....X...x.....", 2, 3, 12);
+			for (int d : {int(RIDE), int(HAT), int(KICK)}) for (int s = 50; s < 64; s++) g.drums[d][s] = LEVEL_OFF;
+			g.drums[CRASH][48] = LEVEL_MID;
+			static const uint8_t coin[] = {73, 76, 79, 82, 85, 88, 91, 94};
+			for (int s = 0; s < 14; s++) g.synth[4].add({uint8_t(50 + s), coin[s % 8], 1, uint8_t(s % 2 ? LEVEL_MID : LEVEL_LOUD)});
+			for (int s = 50; s < 64; s += 2) g.drums[BELL][s] = LEVEL_SOFT;
+			tune(g, 0, one);
+			while (g.synth[0].count && g.synth[0].notes[g.synth[0].count - 1].start >= 48) g.synth[0].removeAt(g.synth[0].count - 1);
+			continue;
+		}
+		comp(g, 1, c, i == HIGH ? "x.....x.....o..." : "x.....o.........", i == HIGH ? 2 : 4);
+		if (i == TABLE) { tune(g, 0, one); slides(g, 0, {6, 26, 36, 58}); }
+		if (i == HIGH) {
+			tune(g, 0, two);
+			slides(g, 0, {16, 40, 54});
+			comp(g, 5, c, "..........X...x.", 2, 3, 12);
+		}
+		if (i == ORGAN) {
+			for (int s = 0; s < 32; s++) if (solo[s]) g.synth[3].add({uint8_t(s * 2), solo[s], 2, uint8_t(s % 4 == 3 ? LEVEL_LOUD : LEVEL_MID)});
+			slides(g, 3, {8, 24, 56});
+		}
+	}
+	order(p, {DOORS, TABLE, HIGH, TABLE, JACKPOT, ORGAN, HIGH, TABLE, JACKPOT, DOORS});
+}
+
+// Smoke machine, strobe, no windows: a hammering kick, a squelching acid line and big stabs.
+static void warehouse(Project& p) {
+	p.bpm = 140;
+	p.root = 4;
+	p.scale = 2;
+	p.fold = 1;
+	band(p, {11, 10, 2, 13, 3, 8}, {{9, 5}, {8, 5}, {6, 5}, {6, 5}, {7, 5}, {9, 7}, {5, 5}});
+	p.synth[1] = {10, WAVE_SAW, 0, 3, 5, 0};
+	p.synth[3] = {13, WAVE_SAW, 0, 1, 5, 0}; // the acid line
+	p.drum[KICK] = {6, 6, 8, 0};
+	p.drum[OPEN_HAT].volume = 6;
+	p.drum[HAT].volume = 4;
+	p.drum[ZAP].volume = 5;
+	echo(p, 3, 5, {0, 4, 3, 0, 1, 5, 2});
+	static const Chords a = {{59, 64, 67, 71}, {59, 64, 67, 71}, {62, 67, 71, 74}, {62, 66, 69, 74}}; // E min, E min, G, D
+	static const Chords b = {{60, 64, 67, 72}, {62, 66, 69, 74}, {59, 64, 67, 71}, {62, 67, 71, 74}}; // C, D, E min, G
+	static const uint8_t low[2][4] = {{40, 40, 43, 38}, {36, 38, 40, 43}};
+	static const uint8_t acid[2][16] = {{52, 0, 52, 64, 0, 52, 55, 0, 52, 0, 62, 52, 0, 64, 59, 55}, {52, 52, 0, 64, 52, 0, 67, 66, 0, 52, 62, 0, 64, 52, 57, 59}};
+	static const Tune riff[] = {{0, 83, 2}, {3, 83, 2}, {6, 86, 2}, {8, 88, 4}, {14, 86, 2}, {16, 83, 2}, {19, 81, 2}, {22, 78, 4}, {32, 83, 2}, {35, 83, 2}, {38, 86, 2}, {40, 91, 4}, {46, 90, 2}, {48, 88, 2}, {51, 86, 2}, {54, 83, 6}, {62, 81, 2}};
+	enum { DOOR, ACID, RAVE, SMOKE, PEAK };
+	p.patternCount = 5;
+	for (int i = 0; i < 5; i++) {
+		Pattern& g = p.patterns[i];
+		g.clear(4);
+		const int k = i == RAVE || i == PEAK || i == SMOKE;
+		const Chords& c = k ? b : a;
+		if (i != RAVE)
+			for (int s = 0; s < 64; s++)
+				if (const int n = acid[s / 16 == 3 || i == PEAK][s % 16]) g.synth[3].add({uint8_t(s), uint8_t(n), 1, uint8_t(i == SMOKE ? LEVEL_SOFT : n > 60 ? LEVEL_LOUD : LEVEL_MID)});
+		slides(g, 3, {3, 10, 14, 19, 26, 30, 35, 42, 46, 51, 55, 59, 63});
+		if (i == SMOKE) { // the beat drops out, hands go up
+			comp(g, 5, c, "x...............", 16);
+			arp(g, 4, c, "0.2.4.2.5.4.2.3.", 2, 12);
+			for (int s = 32; s < 64; s++) {
+				if (s >= 48 || s % 2 == 0) g.drums[SNARE][s] = s < 48 ? LEVEL_SOFT : s < 56 ? LEVEL_MID : LEVEL_LOUD;
+				if (s >= 48 && s % 4 == 0) g.drums[ZAP][s] = LEVEL_MID;
+			}
+			continue;
+		}
+		beat(g, KICK, "X...X...X...X...");
+		beat(g, HAT, "x.o.x.o.x.o.x.oo");
+		if (i == DOOR) { beat(g, RIM, "...x..x....x..x."); continue; }
+		beat(g, OPEN_HAT, "..x...x...x...x.");
+		beat(g, CLAP, "....X.......X...");
+		bass(g, 2, low[k], i == ACID ? "..0...0...0...0." : ".00.000.000.001.", 1);
+		if (i == ACID) continue;
+		g.drums[CRASH][0] = LEVEL_MID;
+		comp(g, 1, c, "X..X..X...X..X..", 2, 3);
+		beat(g, RIDE, "o...o...o...o...");
+		if (i == RAVE) arp(g, 4, c, "4.6.5.7.4.6.5.7.", 1, 0);
+		if (i == PEAK) { tune(g, 0, riff); slides(g, 0, {8, 22, 40, 54}); }
+		for (int s = 60; s < 64; s++) g.drums[SNARE][s] = LEVEL_MID;
+	}
+	order(p, {DOOR, ACID, RAVE, ACID, SMOKE, PEAK, RAVE, PEAK, SMOKE, PEAK, DOOR});
+}
+
+// Late sun, warm bricks, nowhere to be: deep chords, an organ bass and a lazy shuffle.
+static void rooftop(Project& p) {
+	p.bpm = 122;
+	p.swing = 3;
+	p.root = 0;
+	p.scale = 2;
+	p.fold = 1;
+	band(p, {7, 4, 5, 8, 14, 6}, {{9, 5}, {7, 5}, {8, 5}, {9, 5}, {5, 5}, {8, 8}, {6, 3}});
+	p.synth[2] = {5, WAVE_ORGAN, 0, 2, 2, 0}; // the organ plays the bass here
+	p.drum[KICK] = {4, 5, 8, 0};
+	p.drum[OPEN_HAT].volume = 5;
+	p.drum[HAT].volume = p.drum[SHAKER].volume = 4;
+	p.drum[RIM].volume = 5;
+	echo(p, 3, 5, {0, 5, 4, 0, 1, 5, 2});
+	static const Chords a = {{56, 60, 63, 67}, {55, 58, 62, 65}, {58, 62, 63, 67}, {58, 60, 63, 67}}; // Ab maj7, G min7, C min9, C min7
+	static const Chords b = {{56, 60, 63, 67}, {58, 62, 65, 67}, {60, 63, 67, 68}, {58, 62, 65, 67}}; // F min9, G min7, Ab maj7, Bb 6
+	static const uint8_t low[2][4] = {{44, 43, 48, 48}, {41, 43, 44, 46}};
+	static const Tune one[] = {{4, 75, 3}, {7, 79, 5}, {14, 77, 2}, {16, 74, 6}, {26, 72, 2}, {28, 74, 4}, {36, 75, 3}, {39, 79, 5}, {46, 82, 2}, {48, 79, 8}, {58, 77, 2}, {60, 75, 4}};
+	static const Tune two[] = {{0, 84, 4}, {6, 82, 2}, {8, 79, 6}, {16, 77, 3}, {19, 79, 3}, {22, 82, 6}, {32, 84, 4}, {38, 87, 2}, {40, 86, 4}, {46, 82, 2}, {48, 86, 6}, {54, 84, 2}, {56, 82, 6}};
+	enum { STAIRS, SUN, SKYLINE, HAZE };
+	p.patternCount = 4;
+	for (int i = 0; i < 4; i++) {
+		Pattern& g = p.patterns[i];
+		g.clear(4);
+		const int k = i == SKYLINE;
+		const Chords& c = k ? b : a;
+		comp(g, 1, c, i == HAZE ? "x......x........" : k ? "X..x..x...x..x.." : "...X..x....x....", i == HAZE ? 4 : 2);
+		beat(g, SHAKER, "o.xoo.xoo.xoo.xo");
+		if (i == HAZE) { // everyone looks at the sunset
+			comp(g, 3, c, "x...............", 16);
+			arp(g, 4, c, "0.2.3.5.4.3.2.3.", 2, 12);
+			tune(g, 0, one);
+			slides(g, 0, {7, 39});
+			beat(g, RIM, "................................................x..x..x...x.x.x.");
+			continue;
+		}
+		beat(g, KICK, "X...X...X...X...");
+		beat(g, RIM, "...o..o....o..o.");
+		if (i == STAIRS) continue;
+		beat(g, OPEN_HAT, "..x...x...x...x.");
+		beat(g, CLAP, "....x.......x...............x.......x..o");
+		beat(g, HAT, "o..oo..oo..oo..o");
+		bass(g, 2, low[k], k ? "0..0..1...0..5.." : "0.....0..1.0..5.", 2);
+		comp(g, 3, c, "o...............", 16, 3);
+		if (i == SUN) arp(g, 4, c, "......5......4..", 3, 12);
+		if (k) {
+			tune(g, 0, two);
+			slides(g, 0, {8, 22, 40, 56});
+			comp(g, 5, c, "o...............", 16, 2, 12);
+		}
+	}
+	order(p, {STAIRS, SUN, SKYLINE, SUN, HAZE, SKYLINE, SUN, SKYLINE, STAIRS});
+}
+
+// Wet streets and orange lights from the top deck: a skipping two-step beat under a bass that bends.
+static void nightbus(Project& p) {
+	p.bpm = 132;
+	p.swing = 5;
+	p.root = 5;
+	p.scale = 2;
+	p.fold = 1;
+	band(p, {3, 5, 12, 8, 9, 7}, {{9, 5}, {9, 5}, {8, 5}, {6, 5}, {5, 5}, {7, 3}, {6, 6}});
+	p.synth[0].vibrato = 2;
+	p.synth[0].pluck = 4; // chopped like a voice
+	p.synth[1].pluck = 6;
+	p.synth[2] = {12, WAVE_TRIANGLE, 0, 2, 0, 1};
+	p.drum[KICK] = {5, 4, 8, 0};
+	p.drum[SNARE] = {7, 3, 6, 0};
+	p.drum[RIM].volume = 6;
+	p.drum[HAT].volume = p.drum[SHAKER].volume = 5;
+	p.drum[OPEN_HAT].volume = 5;
+	echo(p, 3, 5, {0, 6, 4, 0, 1, 6, 4});
+	static const Chords a = {{56, 60, 63, 65}, {55, 58, 60, 63}, {56, 60, 63, 67}, {55, 58, 63, 65}}; // Db maj9, C min7, F min9, Eb add9
+	static const Chords b = {{56, 58, 61, 65}, {55, 58, 60, 63}, {56, 60, 61, 65}, {55, 58, 60, 63}}; // Bb min7, C min7, Db maj7, C min7
+	static const uint8_t low[2][4] = {{37, 36, 41, 39}, {46, 48, 37, 36}};
+	static const Tune one[] = {{0, 84, 1}, {2, 84, 1}, {5, 87, 2}, {10, 84, 1}, {13, 80, 2}, {18, 79, 1}, {21, 82, 2}, {26, 84, 1}, {29, 79, 2}, {32, 84, 1}, {34, 84, 1}, {37, 87, 2}, {42, 89, 1}, {45, 87, 2}, {50, 82, 1}, {53, 79, 2}, {58, 77, 1}, {61, 75, 2}};
+	static const Tune two[] = {{0, 77, 5}, {6, 80, 3}, {10, 82, 6}, {18, 79, 3}, {22, 75, 6}, {32, 80, 5}, {38, 84, 3}, {42, 87, 6}, {50, 84, 3}, {54, 82, 2}, {56, 79, 6}};
+	enum { STOP, RIDE_ON, BRIDGE, WINDOW };
+	p.patternCount = 4;
+	for (int i = 0; i < 4; i++) {
+		Pattern& g = p.patterns[i];
+		g.clear(4);
+		const int k = i == BRIDGE;
+		const Chords& c = k ? b : a;
+		beat(g, HAT, "x.ox..x.x.ox.ox.");
+		if (i == STOP || i == WINDOW) {
+			comp(g, 3, c, "x...............", 16);
+			tune(g, 0, one, i == STOP ? LEVEL_SOFT : LEVEL_MID);
+			beat(g, RIM, "....x..o....x...");
+			if (i == STOP) continue;
+			arp(g, 4, c, "4.....6.....5...", 5, 12);
+			bass(g, 2, low[0], "0...............", 14);
+			beat(g, SNARE, "................................................x..x..x...x.xxxx");
+			continue;
+		}
+		beat(g, KICK, "X.........x.....X......x..x.....X.........x..o..X......x..x.....");
+		beat(g, SNARE, "....X..o....X.......X..o....X..o");
+		beat(g, CLAP, "....x.......x...");
+		beat(g, SHAKER, "o.xoo.xoo.xoo.xo");
+		beat(g, OPEN_HAT, "..............x.");
+		bass(g, 2, low[k], "0..0..1....0..1.", 2);
+		slides(g, 2, {6, 14, 22, 30, 38, 46, 54, 62});
+		comp(g, 1, c, k ? "..x..x....x..x.." : "..x..X......x...", 1);
+		comp(g, 3, c, "o...............", 16, 3);
+		if (k) {
+			tune(g, 5, two);
+			slides(g, 5, {6, 10, 22, 38, 42, 56});
+		} else tune(g, 0, one);
+	}
+	order(p, {STOP, RIDE_ON, BRIDGE, RIDE_ON, WINDOW, BRIDGE, RIDE_ON, BRIDGE, STOP});
+}
+
 void projectDemo(Project& p, int which) {
-	static void (*const make[DEMOS])(Project&) = {aquarium, garden, morning, rain, chase, waltz};
+	static void (*const make[DEMOS])(Project&) = {aquarium, garden, morning, rain, chase, plaza, dandelion, jungle, casino, warehouse, rooftop, nightbus, waltz};
 	projectNew(p, DEMO_NAME[which]);
 	strcpy(p.artist, "SHAKY RATTLE TEAM");
 	make[which](p);

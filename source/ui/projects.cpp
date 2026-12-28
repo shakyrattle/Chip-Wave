@@ -12,7 +12,7 @@ using namespace ui;
 static constexpr int COLS = 4, ROWS = 3, CELL_X = 70, CELL_Y = 46;
 static constexpr const char* SHELF[] = {"MY SONGS", "RECEIVED", "DEMOS"};
 static constexpr Color SHELF_COLOR[] = {pal::lemon, pal::pink, pal::mint};
-enum { D_OPEN, D_EXPORT, D_SHARE, D_DELETE, D_NAME, D_ARTIST, D_TEMPO, D_LISTEN };
+enum { D_OPEN, D_EXPORT, D_SHARE, D_DELETE, D_NAME, D_ARTIST, D_LISTEN };
 
 // ---------------------------------------------------------------- what is on which shelf
 int App::shelfOf(int i) const { return isDemo(i) ? 2 : files[i].from[0] ? 1 : 0; }
@@ -74,15 +74,14 @@ void App::pickSong() { // slow: reads the file
 	focus = D_OPEN;
 	page = Page::Details;
 }
-void App::keepPick() { // writes the new tempo or artist to the song's own file
+void App::keepPick() { // writes the new artist to the song's own file
 	if (!pickDirty) return;
 	pickDirty = false;
 	const char* file = listName(loadIndex);
 	const FileResult r = storage::saveAs(spare, file, false);
 	if (r != FileResult::Ok) { report(r, ""); return; }
 	if (!openInStudio(file)) return;
-	proj.bpm = spare.bpm; // the same song is open: it follows, and its own unsaved changes stay unsaved
-	strcpy(proj.artist, spare.artist);
+	strcpy(proj.artist, spare.artist); // the same song is open: it follows, and its own unsaved changes stay unsaved
 	headDirty = true;
 }
 void App::renamePick() {
@@ -102,7 +101,6 @@ void App::renamePick() {
 	if (open) {
 		strcpy(proj.name, name);
 		strcpy(savedAs, name);
-		proj.bpm = spare.bpm;
 		strcpy(proj.artist, spare.artist);
 		headDirty = true;
 		if (dirty) unkept = true; // the backup has to know the new name
@@ -125,13 +123,6 @@ void App::hushPick() {
 	listening = false;
 	audioStop();
 	allDirty = true; // the studio's song goes back to the audio thread
-}
-void App::tempoPick(int by) {
-	const int bpm = spare.bpm + by;
-	if (bpm < BPM_MIN || bpm > BPM_MAX || isDemo(loadIndex)) return;
-	spare.bpm = bpm;
-	pickDirty = true;
-	if (listening) audio::publishHead(spare);
 }
 void App::doPick(int what) {
 	const bool demo = isDemo(loadIndex);
@@ -160,18 +151,17 @@ void App::shelfKeys(uint32_t down, int dx, int dy) {
 	keepFocus();
 }
 void App::detailKeys(uint32_t down, int dx, int dy) {
-	static const int8_t rows[5][3] = {{D_NAME, D_LISTEN, -1}, {D_ARTIST, -1, -1}, {D_TEMPO, -1, -1}, {D_OPEN, -1, -1}, {D_EXPORT, D_SHARE, D_DELETE}};
+	static const int8_t rows[4][3] = {{D_NAME, D_LISTEN, -1}, {D_ARTIST, -1, -1}, {D_OPEN, -1, -1}, {D_EXPORT, D_SHARE, D_DELETE}};
 	const bool demo = isDemo(loadIndex);
-	auto allowed = [&](int id) { return id >= 0 && !(demo && (id == D_NAME || id == D_ARTIST || id == D_TEMPO || id == D_DELETE)); };
+	auto allowed = [&](int id) { return id >= 0 && !(demo && (id == D_NAME || id == D_ARTIST || id == D_DELETE)); };
 	if (down & key::Start) listenPick();
-	if (dx && focus == D_TEMPO) { tempoPick(dx); return; }
 	int row = 0, col = 0;
-	for (int r = 0; r < 5; r++)
+	for (int r = 0; r < 4; r++)
 		for (int c = 0; c < 3; c++)
 			if (rows[r][c] == focus) { row = r; col = c; }
 	if (dx && col + dx >= 0 && col + dx < 3 && allowed(rows[row][col + dx])) focus = rows[row][col + dx];
-	for (int tries = 0; dy && tries < 5; tries++) {
-		row = (row + dy + 5) % 5;
+	for (int tries = 0; dy && tries < 4; tries++) {
+		row = (row + dy + 4) % 4;
 		int c = 0;
 		while (c < 2 && !allowed(rows[row][c])) c++;
 		if (allowed(rows[row][c])) { focus = rows[row][c]; break; }
@@ -293,13 +283,7 @@ void App::drawDetails() {
 	else item(D_ARTIST, 22, 59, 276, 22, pal::lilac, b, S_LEAD);
 
 	snprintf(b, sizeof b, "%d BPM", spare.bpm);
-	if (demo) textC(80, 98, b, pal::ink);
-	else {
-		if (holdButton(22, 87, 26, 24, pal::aqua, "-")) { focus = D_TEMPO; tempoPick(-1); }
-		if (holdButton(112, 87, 26, 24, pal::aqua, "+")) { focus = D_TEMPO; tempoPick(1); }
-		textC(80, 96, b, pal::ink);
-		if (keys && focus == D_TEMPO) focusRing(22, 87, 116, 24);
-	}
+	textC(82, 92, b, pal::ink, 2);
 	const int secs = spare.songBars() * spare.barSteps() * 15 / spare.bpm;
 	char key[24] = "";
 	if (spare.scale) snprintf(key, sizeof key, ", %s %s", noteLetter(spare.root), SCALE[spare.scale].name);
@@ -353,7 +337,7 @@ void App::drawShelfTop() {
 	if (toastTime) tip = toastMsg;
 	else if (page == Page::Confirm) tip = asking == Ask::DeleteFile ? "DELETED SONGS DON'T COME BACK." : "NO RUSH, TAKE A SECOND TO DECIDE.";
 	else if (page == Page::Share) tip = "WAV TO LISTEN ANYWHERE, MIDI FOR THE NOTES";
-	else if (open) tip = listening ? "OOH, I LIKE THIS ONE!" : isDemo(loadIndex) ? "PRESS PLAY TO HEAR IT" : "TAP ITS NAME, ARTIST OR TEMPO TO CHANGE IT";
+	else if (open) tip = listening ? "OOH, I LIKE THIS ONE!" : isDemo(loadIndex) ? "PRESS PLAY TO HEAR IT" : "TAP ITS NAME OR ARTIST TO CHANGE IT";
 	else {
 		const int n = shelfCount(shelf);
 		if (shelf == 0) { snprintf(b, sizeof b, n == 1 ? "1 SONG AND COUNTING!" : "%d SONGS AND COUNTING!", n); tip = !cardOk ? "NO SD CARD, BUT THE DEMOS WORK!" : n ? b : "YOUR FIRST SONG IS ONE TAP AWAY"; }

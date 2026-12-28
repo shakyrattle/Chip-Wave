@@ -122,7 +122,7 @@ size_t projectEncode(const Project& p, uint8_t* out); // out must hold MAX_FILE_
 FileResult projectDecode(const uint8_t* data, size_t size, Project& out);
 
 void projectNew(Project& p, const char* name);
-constexpr int DEMOS = 6;
+constexpr int DEMOS = 13;
 extern const char* const DEMO_NAME[DEMOS];
 void projectDemo(Project& p, int which);
 

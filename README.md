@@ -20,9 +20,9 @@ make a beat, chords and a melody, in the real studio. What you make is yours to 
 - **Key:** optional, 11 scales. The piano roll can show only the notes in the key, and chords are built from it.
 - **Transpose:** move the whole song by up to 12 semitones, key included (KEY, then TRANSPOSE SONG), or one instrument by an
   octave (SOUND tab).
-- **Demos:** six songs to play, take apart and learn from.
-- **My Projects:** your songs, received ones and the demos, each on their own shelf. Tap a song to listen, change its name,
-  artist or tempo, and open, export, share or delete it. Tap + to start a new one.
+- **Demos:** thirteen songs to play, take apart and learn from, from bossa and jazz to jungle, rave and UK garage.
+- **My Projects:** your songs, received ones and the demos, each on their own shelf. Tap a song to listen, change its name
+  or artist, and open, export, share or delete it. Tap + to start a new one.
 - **Export:** save a song as a WAV recording or a MIDI file in `/3ds/ChipWave/exports/`, from My Projects or from SHARE in
   the project menu. Blip puts on a show while you wait.
 - **Send to a friend:** songs fly to another 3DS nearby over local wireless, no router needed. On one console, pick a song

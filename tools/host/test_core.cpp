@@ -325,13 +325,13 @@ int main(int argc, char** argv) {
 		auto a = std::make_unique<Project>(), b = std::make_unique<Project>(); int wrong = 0, key = 0, drums = 0, range = 0, lost = 0;
 		for (int d = 0; d < DEMOS; d++) for (int by = -12; by <= 12; by++) {
 			projectDemo(*a, d); projectDemo(*b, d); uint32_t jumped = b->transpose(a->patterns, a->root, by);
-			key += b->root != (a->root + by + 12) % 12;
+			key += b->root != (a->scale ? (a->root + by + 12) % 12 : a->root); // LUCKY SEVENS has no key
 			for (int i = 0; i < a->patternCount; i++) { drums += memcmp(a->patterns[i].drums, b->patterns[i].drums, sizeof a->patterns[i].drums) != 0;
 				for (int t = 0; t < a->synths; t++) { const NoteList &x = a->patterns[i].synth[t], &y = b->patterns[i].synth[t]; lost += x.count != y.count;
 					for (int k = 0; k < x.count && k < y.count; k++) { int move = y.notes[k].pitch - x.notes[k].pitch - by; wrong += move % 12 != 0 || (move && !(jumped >> t & 1)) || x.notes[k].start != y.notes[k].start; range += y.notes[k].pitch < NOTE_MIN || y.notes[k].pitch > NOTE_MAX || !b->inScale(y.notes[k].pitch) != !a->inScale(x.notes[k].pitch); } } }
 			b->transpose(a->patterns, a->root, 0); wrong += !same(*a, *b);
 		}
-		CHECK(!wrong && !key && !drums && !range && !lost, "transposing 6 demos by -12..12: %d wrong, %d keys, %d drums, %d out of range or key, %d lost notes", wrong, key, drums, range, lost);
+		CHECK(!wrong && !key && !drums && !range && !lost, "transposing %d demos by -12..12: %d wrong, %d keys, %d drums, %d out of range or key, %d lost notes", DEMOS, wrong, key, drums, range, lost);
 		projectNew(*a, "WIDE"); for (int n = NOTE_MIN; n <= NOTE_MAX; n++) a->patterns[0].synth[0].add({uint8_t((n - NOTE_MIN) % 16), uint8_t(n), 1, 2});
 		*b = *a; CHECK(b->transpose(a->patterns, 0, 5) == 1 && b->patterns[0].synth[0].count > 50, "even a track using every note survives"); for (int k = 0; k < b->patterns[0].synth[0].count; k++) range += b->patterns[0].synth[0].notes[k].pitch > NOTE_MAX; CHECK(!range, "and stays in range");
 		projectDemo(*a, 0); *b = *a; CHECK(a->shiftOctave(1, 1) && !same(*a, *b) && a->shiftOctave(1, -1) && same(*a, *b), "octave up and back down is exact");
